@@ -24,17 +24,12 @@ export default function PlayingCard({
   const red = card.color === 'red';
   return (
     <div
-      className={`playing-card card-face ${red ? 'is-red' : 'is-black'} card-${size} ${className}`}
+      className={`playing-card card-face ${red ? 'is-red' : 'is-black'}${card.label === '10' ? ' is-ten' : ''} card-${size} ${className}`}
       style={style}
       role="img"
       aria-label={`${card.label} of ${card.suitName || card.suit}`}
     >
-      <span className="card-corner corner-top" aria-hidden="true">
-        <strong>{card.label}</strong>
-        <span>{card.suit}</span>
-      </span>
-      <span className="card-centre-suit" aria-hidden="true">{card.suit}</span>
-      <span className="card-corner corner-bottom" aria-hidden="true">
+      <span className="card-big-rank" aria-hidden="true">
         <strong>{card.label}</strong>
         <span>{card.suit}</span>
       </span>
