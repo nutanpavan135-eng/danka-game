@@ -1,4 +1,4 @@
-/* Danka 6.2 — Minimal Luxury design system (signature edition).
+/* Danka 6.3 — Minimal Luxury design system (landscape edition).
    Near-black, calm, thin gold hairlines, ivory cards and text.
    One clean stylesheet; no prototype patch layers. */
 
@@ -768,12 +768,12 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   position: absolute;
   z-index: 6;
   transform: translate(-50%, -50%);
-  width: clamp(148px, 17vw, 190px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  width: max-content;
+  max-width: 262px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  justify-items: stretch;
   padding: 10px 12px;
   border-radius: 16px;
   border: 1px solid var(--hairline-soft);
@@ -804,21 +804,23 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   50% { box-shadow: 0 0 0 1px rgba(201, 164, 92, 0.3), 0 0 30px rgba(201, 164, 92, 0.22); }
 }
 .seat-number {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--gold);
 }
-.pod-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pod-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
 .avatar-wrap { position: relative; flex: 0 0 auto; display: grid; }
 .pod-main .avatar { width: 36px; height: 36px; font-size: 14px; }
-.pod-text { display: grid; gap: 2px; min-width: 0; }
+.pod-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .pod-name {
   display: flex;
   align-items: baseline;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
   font-size: 14px;
   font-weight: 600;
   color: var(--ivory);
@@ -861,7 +863,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
 }
 .state-pill {
-  justify-self: end;
+  flex: 0 0 auto;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -882,10 +884,10 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   50% { box-shadow: 0 0 0 1px rgba(230, 200, 122, 0.55), 0 0 46px rgba(201, 164, 92, 0.34), 0 16px 36px rgba(0, 0, 0, 0.5); }
 }
 
-.density-compact .seat-pod { width: clamp(132px, 15vw, 158px); padding: 8px 10px; }
+.density-compact .seat-pod { max-width: 228px; padding: 8px 10px; }
 .density-compact .pod-main .avatar { width: 30px; height: 30px; font-size: 12px; }
 .density-compact .pod-name { font-size: 12.5px; }
-.density-tiny .seat-pod { width: clamp(118px, 13vw, 140px); padding: 7px 8px; gap: 3px 7px; }
+.density-tiny .seat-pod { max-width: 192px; padding: 7px 8px; gap: 3px 7px; }
 .density-tiny .pod-main { gap: 7px; }
 .density-tiny .pod-main .avatar { width: 25px; height: 25px; font-size: 10.5px; }
 .density-tiny .pod-name { font-size: 12px; }
@@ -937,16 +939,43 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 .own-cards:hover .own-fan-card { margin: 0 -3px; }
 
+/* Turn player's cards glow and gently pulse — readable across the table. */
+.is-turn-cards .playing-card {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1.5px rgba(230, 200, 122, 0.85), 0 0 22px rgba(201, 164, 92, 0.65), 0 12px 24px rgba(0, 0, 0, 0.45);
+  animation: turn-card-glow 1.35s ease-in-out infinite;
+}
+.own-cards.is-turn-cards .playing-card {
+  box-shadow: 0 0 0 2px rgba(230, 200, 122, 0.95), 0 0 30px rgba(201, 164, 92, 0.8), 0 14px 28px rgba(0, 0, 0, 0.45);
+}
+@keyframes turn-card-glow {
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(255, 226, 160, 1), 0 0 38px rgba(230, 200, 122, 0.95), 0 12px 24px rgba(0, 0, 0, 0.45);
+    filter: brightness(1.14);
+  }
+}
+
+/* Cards land with a soft settle, staggered per card. */
+.own-cards .fan-card, .opponent-cards .fan-card {
+  animation: card-land 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation-delay: calc(var(--deal-i, 0) * 90ms);
+}
+.is-turn-cards .fan-card { animation: card-land 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both, turn-card-glow 1.35s ease-in-out calc(var(--deal-i, 0) * 90ms) infinite; }
+@keyframes card-land {
+  from { opacity: 0; translate: 0 -16px; scale: 0.86; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
 /* Pot */
 .pot-centre {
   position: absolute;
   z-index: 2;
   left: 50%;
-  top: 45%;
+  top: 46%;
   transform: translate(-50%, -50%);
-  display: grid;
-  justify-items: center;
-  gap: 1px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-align: center;
   pointer-events: none;
 }
@@ -960,22 +989,43 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 .pot-amount {
   font-family: var(--serif);
-  font-size: clamp(40px, 6.5vw, 64px);
+  font-size: clamp(34px, 5vw, 50px);
   font-weight: 600;
   line-height: 1.05;
   color: var(--ivory);
 }
-.pot-coins { display: flex; justify-content: center; margin-top: 4px; }
-.pot-chip {
-  width: 17px;
-  height: 17px;
-  margin: 0 -4px;
-  border-radius: 50%;
-  border: 1px dashed rgba(90, 66, 20, 0.7);
-  background: radial-gradient(circle at 36% 32%, #f0d896, var(--gold) 58%, var(--gold-deep));
-  box-shadow: 0 4px 9px rgba(0, 0, 0, 0.5);
-  transform: translateY(calc((var(--chip-i) % 3) * -2px));
+.pot-coins {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin-top: 2px;
+  animation: pot-pulse 520ms ease;
 }
+@keyframes pot-pulse {
+  0% { scale: 1.22; }
+  100% { scale: 1; }
+}
+.pot-chip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2px dashed rgba(90, 66, 20, 0.75);
+  background:
+    radial-gradient(circle at 50% 50%, #f0d896 0 34%, var(--gold) 36% 62%, var(--gold-deep) 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 231, 0.35), 0 4px 9px rgba(0, 0, 0, 0.5);
+}
+.pot-chip:nth-child(1) { transform: translate(-130%, -42%); }
+.pot-chip:nth-child(2) { transform: translate(-32%, -58%); }
+.pot-chip:nth-child(3) { transform: translate(62%, -40%); }
+.pot-chip:nth-child(4) { transform: translate(-82%, -96%); }
+.pot-chip:nth-child(5) { transform: translate(14%, -98%); }
+.pot-chip:nth-child(6) { transform: translate(-34%, -132%); }
+.pot-chip:nth-child(7) { transform: translate(-108%, -8%); }
+.pot-chip:nth-child(8) { transform: translate(38%, -6%); }
+.pot-chip:nth-child(9) { transform: translate(-36%, -34%); }
 
 /* Centre panels (Place Cut / seat choice / one-card) */
 .centre-panel {
@@ -1106,14 +1156,19 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   font-family: var(--serif);
   font-weight: 700;
   opacity: 0;
-  animation: deal-flight 620ms ease both;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
+  animation: deal-flight 720ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 @keyframes deal-flight {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7) rotate(-6deg); }
-  18% { opacity: 1; }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.65) rotate(-14deg); }
+  14% { opacity: 1; }
+  55% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.58cqw), calc(-50% + var(--dy) * 0.58cqh - 22px)) scale(1.02) rotate(7deg);
+  }
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--dx) * 1cqw), calc(-50% + var(--dy) * 1cqh)) scale(0.92) rotate(4deg);
+    transform: translate(calc(-50% + var(--dx) * 1cqw), calc(-50% + var(--dy) * 1cqh)) scale(0.94) rotate(2deg);
   }
 }
 .flying-chip {
@@ -1132,7 +1187,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   font-size: 11px;
   font-weight: 800;
   pointer-events: none;
-  animation: chip-flight 760ms ease both;
+  animation: chip-flight 820ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 @keyframes chip-flight {
   0% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 1cqw), calc(-50% + var(--dy) * 1cqh)) scale(0.8); }
@@ -1176,7 +1231,6 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rotate-hint { display: none; }
 
 /* ---------------- Drawer, results, settlement, hands ---------------- */
 
@@ -1328,7 +1382,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .topbar { justify-content: center; }
   .topbar-brand { width: 100%; justify-content: space-between; }
   .topbar-actions { justify-content: center; }
-  .seat-pod { width: clamp(138px, 42vw, 160px); padding: 8px 9px; }
+  .seat-pod { max-width: 230px; padding: 8px 9px; }
   .pod-main .avatar { width: 30px; height: 30px; font-size: 12px; }
   .pod-name { font-size: 12.5px; }
   .pod-coins { font-size: 11px; }
@@ -1336,40 +1390,57 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .dock-btn { min-width: 0; flex: 1 1 30%; padding: 12px 10px; }
 }
 
-/* Portrait phones: home/lobby flow naturally; table stays usable,
-   taller than wide, with a gentle landscape tip that never blocks play. */
-@media (orientation: portrait) and (max-width: 860px) {
-  .room-shell { height: auto; min-height: 100dvh; overflow: visible; }
-  .table-stage { flex: none; height: 66dvh; min-height: 540px; }
-  .table-oval { inset: 3% 2%; border-radius: 46% / 40%; }
-  .dock-area {
-    position: sticky;
-    bottom: 0;
-    z-index: 15;
-    padding: 10px 0 max(10px, env(safe-area-inset-bottom));
-    background: linear-gradient(180deg, rgba(10, 9, 8, 0.72), rgba(10, 9, 8, 0.97) 34%);
-    backdrop-filter: blur(8px);
-  }
-  .rotate-hint {
+/* Landscape only: portrait phones get an elegant rotate prompt.
+   Desktop narrow windows (fine pointer) are never blocked. */
+.rotate-screen { display: none; }
+@media (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
+  .rotate-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    margin: 8px auto 0;
-    font-size: 12px;
-    color: var(--muted);
+    gap: 6px;
+    padding: 32px 24px;
+    text-align: center;
+    background:
+      radial-gradient(700px 500px at 50% 18%, rgba(201, 164, 92, 0.1), transparent 62%),
+      var(--bg);
   }
-  .rotate-hint button {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: 17px;
+  .rotate-wordmark {
+    margin: 6px 0 0;
+    font-family: var(--serif);
+    font-size: 54px;
+    font-weight: 600;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
     line-height: 1;
-    padding: 2px 6px;
+    color: var(--ivory);
   }
-  .own-cards { bottom: 116px; }
-  .card-lg { width: clamp(56px, 16vw, 72px); }
-  .pot-centre { top: 43%; }
+  .rotate-cards { margin: 26px 0 10px; }
+  .rotate-cards .card-lg { width: 64px; }
+  .rotate-title {
+    margin: 18px 0 0;
+    font-family: var(--serif);
+    font-size: 32px;
+    font-weight: 600;
+    color: var(--gold-bright);
+  }
+  .rotate-sub { margin: 8px 0 0; font-size: 14.5px; line-height: 1.65; color: var(--muted); }
+  .rotate-phone {
+    margin-top: 24px;
+    color: var(--gold);
+    display: grid;
+    place-items: center;
+    animation: rotate-nudge 2.2s ease-in-out infinite;
+  }
+  @keyframes rotate-nudge {
+    0%, 55%, 100% { transform: rotate(0deg); }
+    75%, 90% { transform: rotate(90deg); }
+  }
+  .rotate-screen .maker-credit { margin-top: 30px; }
 }
 
 /* Mobile landscape: the primary table layout. Everything fits one screen
@@ -1394,7 +1465,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .table-watermark { display: none; }
   /* Compact horizontal pods: name/coins left, status pill right. */
   .seat-pod {
-    width: clamp(152px, 21vw, 186px);
+    max-width: 248px;
     padding: 6px 10px;
     gap: 2px 8px;
     border-radius: 13px;
@@ -1405,47 +1476,106 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .pod-coins { font-size: 10.5px; }
   .state-pill { font-size: 9px; padding: 2px 7px; justify-self: end; }
   .dealer-badge { width: 18px; height: 18px; font-size: 11px; }
-  .density-compact .seat-pod { width: clamp(140px, 19vw, 166px); }
-  .density-tiny .seat-pod { width: clamp(128px, 17vw, 150px); }
+  .density-compact .seat-pod { max-width: 218px; }
+  .density-tiny .seat-pod { max-width: 186px; }
+  .seat-pod.zone-left, .seat-pod.zone-right { max-width: 220px; }
+  .density-compact .seat-pod.zone-left, .density-compact .seat-pod.zone-right { max-width: 190px; }
+  .density-compact .opponent-cards .card-sm { width: 26px; }
+  .density-tiny .opponent-cards .card-sm { width: 22px; }
   .card-lg { width: clamp(45px, 12.5vh, 52px); }
-  .card-sm { width: clamp(29px, 8.4vh, 36px); }
+  .card-sm { width: clamp(26px, 7.6vh, 32px); }
   .card-xs { width: clamp(20px, 6vh, 27px); }
-  .own-cards { bottom: 66px; }
+  .own-cards { bottom: 58px; }
   .own-fan-card { margin: 0 -5px; }
   .opponent-cards .fan-card { margin: 0 -4px; }
   /* Pot as one calm horizontal line in the clear centre. */
   .pot-centre {
-    top: 45%;
+    top: 47.5%;
     display: flex;
-    align-items: baseline;
-    gap: 9px;
+    align-items: center;
+    gap: 8px;
   }
   .pot-label { font-size: 9px; }
-  .pot-amount { font-size: 31px; }
-  .pot-coins { margin-top: 0; align-self: center; }
-  .pot-chip { width: 12px; height: 12px; margin: 0 -3px; }
-  .centre-panel { width: min(600px, 66%); max-height: 78%; padding: 12px 18px; top: 50%; }
-  .centre-panel-compact { max-height: 66%; padding: 10px 16px; }
-  .centre-title { font-size: 24px; margin-top: 4px; }
-  .centre-sub { font-size: 12px; margin-top: 4px; line-height: 1.45; }
-  .placecut-spread { gap: 3px; margin-top: 10px; max-width: 470px; }
-  .placecut-progress { margin-top: 6px; font-size: 11.5px; }
+  .pot-amount { font-size: 28px; }
+  .pot-coins { width: 50px; height: 28px; margin-top: 0; }
+  .pot-chip { width: 17px; height: 17px; border-width: 1.5px; }
+  .centre-panel { width: min(460px, 50%); max-height: 72%; padding: 10px 16px; top: 50%; }
+  .centre-panel-compact { width: min(440px, 48%); max-height: 70%; padding: 9px 14px; }
+  .centre-title { font-size: 21px; margin-top: 3px; }
+  .centre-sub { font-size: 11.5px; margin-top: 3px; line-height: 1.4; }
+  .placecut-panel .centre-sub { display: none; }
+  .placecut-spread { gap: 2px; margin-top: 8px; max-width: 340px; }
+  .placecut-spread .card-xs { width: 17px; }
+  /* Place Cut: pods shrink to avatar chips so the panel never covers text. */
+  .status-placeCut .seat-pod { padding: 4px; border-radius: 999px; z-index: 9; }
+  .status-placeCut .pod-text, .status-placeCut .state-pill { display: none; }
+  .status-placeCut .pod-main .avatar { width: 26px; height: 26px; font-size: 11px; }
+  /* Choose-seat targets stay compact and tappable. */
+  .status-chooseSeat .seat-pod { padding: 5px 8px; gap: 1px 7px; max-width: 168px; z-index: 9; }
+  .status-chooseSeat .pod-coins, .status-chooseSeat .state-pill { display: none; }
+  .status-chooseSeat .pod-main .avatar { width: 22px; height: 22px; font-size: 10px; }
+  .status-chooseSeat .pod-name { font-size: 11px; }
+  .status-chooseSeat .seat-number { font-size: 9px; }
+  .centre-panel-compact .ranked-picks .card-sm { width: 26px; }
+  .centre-panel-compact .ranked-name { font-size: 11px; }
+  .placecut-progress { margin-top: 5px; font-size: 11px; }
   .ranked-picks { margin-top: 9px; gap: 8px; }
   .ranked-picks li { padding: 7px 10px; gap: 4px; }
   .onecard-choices { margin-top: 12px; }
-  .dock-area { padding-top: 3px; }
+  .dock-area { padding-top: 3px; min-height: 57px; }
   .dock-btn { min-width: 94px; padding: 8px 12px; font-size: 11px; }
   .last-action { margin-bottom: 4px; min-height: 15px; font-size: 11.5px; }
-  .announcement { padding: 14px 22px 2px; top: 44%; }
-  .announcement-text { font-size: 29px; }
-  .lobby { padding-top: 12px; }
-  .lobby-code { font-size: 50px; margin: 8px 0 10px; }
-  .lobby-title { font-size: 27px; }
-  .home-hero { padding-top: 14px; }
-  .wordmark { font-size: clamp(46px, 11vh, 72px); }
-  .hero-cards { margin-top: 12px; }
-  .hero-cards .card-lg { width: clamp(44px, 10vh, 60px); }
-  .home-panel { margin-top: 16px; padding: 18px 22px; }
+  .announcement { width: min(400px, 50%); padding: 10px 20px 0; top: 38%; }
+  .announcement-text { font-size: 22px; }
+  .lobby {
+    padding-top: 10px;
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    grid-template-areas: "eyebrow grid" "title grid" "code grid" "share grid" "credit grid";
+    align-content: center;
+    column-gap: 36px;
+    row-gap: 2px;
+    overflow: hidden;
+  }
+  .lobby .eyebrow { grid-area: eyebrow; }
+  .lobby-title { grid-area: title; font-size: 25px; }
+  .lobby-code { grid-area: code; font-size: 54px; margin: 8px 0 12px; }
+  .lobby-share-row { grid-area: share; }
+  .lobby .gold-rule { display: none; }
+  .lobby-grid { grid-area: grid; margin-top: 0; gap: 20px; min-height: 0; grid-template-columns: 1.3fr 0.7fr; }
+  .lobby .player-list-meta { font-size: 11.5px; white-space: nowrap; }
+  .lobby .player-list-name { flex: 1 1 auto; }
+  .lobby .settings-list { font-size: 12px; }
+  .lobby .settings-list dt { white-space: nowrap; }
+  .lobby .settings-list dd { font-size: 12px; }
+  .lobby-settings .btn-wide { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+  .lobby .maker-credit { grid-area: credit; margin-top: 14px; }
+  .lobby .player-list li { padding: 6px 4px; gap: 10px; }
+  .lobby .player-list .avatar { width: 28px; height: 28px; font-size: 12px; }
+  .lobby .settings-list div { padding: 7px 0; }
+  .lobby .settings-list { margin-bottom: 14px; }
+  .lobby .drawer-heading { margin-bottom: 8px; }
+  .home {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-areas: "topbar topbar" "hero panel" "footer footer";
+    align-items: center;
+    column-gap: 34px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .home-topbar { grid-area: topbar; padding-bottom: 8px; }
+  .home-hero { grid-area: hero; padding-top: 4px; }
+  .wordmark { font-size: clamp(44px, 12vh, 68px); }
+  .hero-cards { margin-top: 10px; }
+  .hero-cards .card-lg { width: clamp(42px, 11vh, 58px); }
+  .home-tagline { margin-top: 10px; font-size: 17px; }
+  .home-panel { grid-area: panel; width: 100%; margin-top: 0; padding: 16px 20px; }
+  .entry-choice { padding: 16px; }
+  .entry-choice-title { font-size: 20px; white-space: nowrap; }
+  .home-footer { grid-area: footer; padding-top: 8px; }
+  .home-footer .maker-credit { margin-top: 8px; }
+  .rejoin-screen { display: flex; }
   .drawer-body { padding: 16px 18px; }
   .result-list li { padding: 11px 13px; }
 }
@@ -1454,9 +1584,9 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 @media (orientation: landscape) and (max-height: 400px) {
   .banner { display: none; }
   .last-action { font-size: 10.5px; min-height: 14px; margin-bottom: 3px; }
-  .seat-pod { width: clamp(140px, 20vw, 168px); }
-  .density-tiny .seat-pod { width: clamp(122px, 17vw, 144px); }
-  .own-cards { bottom: 62px; }
+  .seat-pod { max-width: 240px; }
+  .density-tiny .seat-pod { max-width: 180px; }
+  .own-cards { bottom: 56px; }
   .card-lg { width: clamp(42px, 12vh, 48px); }
 }
 
@@ -1470,6 +1600,10 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .flying-card, .flying-chip { display: none; }
   .seat-pod.is-choosable { animation: none; }
   .seat-pod.is-me.is-turn { animation: none; }
+  .is-turn-cards .playing-card, .is-turn-cards .fan-card { animation: none; }
+  .own-cards .fan-card, .opponent-cards .fan-card { animation: none; }
+  .pot-coins { animation: none; }
+  .rotate-phone { animation: none; }
   .is-winner-cards::after { animation: none; opacity: 0.35; }
 }
 
