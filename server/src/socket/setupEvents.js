@@ -27,7 +27,7 @@ function registerSetupEvents(io, socket) {
     attachSocketToPlayer(room, socket, playerId);
     if (room.status !== "placeCut") return callback?.({ success: false, error: "Place Cut picking is not available now." });
 
-    const player = room.players.find((p) => p.id === playerId);
+    const player = room.players.find((p) => p.socketId === socket.id);
     if (!player) return callback?.({ success: false, error: "Player not found in room." });
     if (room.placeCutPicks?.some((p) => p.playerId === player.id)) {
       return callback?.({ success: false, error: "You already picked your Place Cut card." });
@@ -86,7 +86,7 @@ function registerSetupEvents(io, socket) {
     const highestPick = room.placeCutOrder?.[0];
     if (!highestPick) return callback?.({ success: false, error: "Place Cut order is missing." });
     const chooser = room.players.find((p) => p.id === highestPick.playerId);
-    if (!chooser || chooser.id !== playerId) {
+    if (!chooser || chooser.socketId !== socket.id) {
       return callback?.({ success: false, error: `Only ${highestPick.playerName} can choose the first seat.` });
     }
 
