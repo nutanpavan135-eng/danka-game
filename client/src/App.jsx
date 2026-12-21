@@ -33,14 +33,40 @@ function SoundToggle({ soundOn, onToggle }) {
   return (
     <button
       type="button"
-      className="pill-toggle"
+      className="pill-toggle icon-toggle"
       onClick={onToggle}
       aria-pressed={soundOn}
-      aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}
+      aria-label={soundOn ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on'}
+      title={soundOn ? 'Sound on' : 'Sound off'}
     >
-      Sound {soundOn ? 'on' : 'off'}
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
+        <path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5H4Z" fill="currentColor" />
+        {soundOn ? (
+          <>
+            <path d="M15 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            <path d="M17.4 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </>
+        )}
+      </svg>
     </button>
   );
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
 }
 
 function ConnectionStatus({ connected }) {
@@ -52,21 +78,29 @@ function ConnectionStatus({ connected }) {
   );
 }
 
-function CopyCodeButton({ code, large = false }) {
+function CopyCodeButton({ code, large = false, iconOnly = false }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(String(code));
-    } catch {
-      const area = document.createElement('textarea');
-      area.value = String(code);
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      area.remove();
-    }
+    await copyText(String(code));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  }
+  if (iconOnly) {
+    return (
+      <button
+        type="button"
+        className="btn btn-ghost btn-small icon-btn"
+        onClick={copy}
+        aria-label={copied ? 'Room code copied' : `Copy room code ${code}`}
+        title={copied ? 'Copied' : 'Copy room code'}
+      >
+        {copied ? (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 12.5 10 18 19.5 6.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5" fill="none" stroke="currentColor" strokeWidth="1.8" transform="translate(2 2)" /></svg>
+        )}
+      </button>
+    );
   }
   return (
     <button
@@ -78,6 +112,33 @@ function CopyCodeButton({ code, large = false }) {
       {copied ? 'Copied' : 'Copy code'}
     </button>
   );
+}
+
+function ShareInviteButton({ code }) {
+  const [feedback, setFeedback] = useState('');
+  async function share() {
+    const text = `Join my Danka room: ${code} \u2014 https://danka-game.vercel.app`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Danka', text, url: 'https://danka-game.vercel.app' });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    await copyText(text);
+    setFeedback('Invite copied');
+    window.setTimeout(() => setFeedback(''), 2200);
+  }
+  return (
+    <button type="button" className="btn btn-ghost" onClick={share} aria-label="Share room invite">
+      {feedback || 'Share invite'}
+    </button>
+  );
+}
+
+function MakerCredit({ className = '' }) {
+  return <p className={`maker-credit ${className}`}>M NUTAN P</p>;
 }
 
 function Stepper({ label, value, setValue, min, max, step = 1, hint }) {
@@ -117,7 +178,7 @@ function HomeScreen({
   connected, error, soundOn, onToggleSound,
   entryMode, setEntryMode, name, setName,
   startingCoins, setStartingCoins, cyclesPerRound, setCyclesPerRound,
-  joinCode, setJoinCode, onCreate, onJoin,
+  joinCode, setJoinCode, onCreate, onJoin, installPrompt, onInstall,
 }) {
   const nameReady = name.trim().length > 0;
   return (
@@ -235,10 +296,16 @@ function HomeScreen({
 
         {error && <p className="error-message" role="alert">{error}</p>}
         {!connected && <p className="muted home-connecting">Connecting to the card room…</p>}
+        {installPrompt && (
+          <button type="button" className="btn btn-ghost btn-wide install-btn" onClick={onInstall}>
+            Install Danka
+          </button>
+        )}
       </section>
 
       <footer className="home-footer">
         <HandRanking compact />
+        <MakerCredit />
       </footer>
     </main>
   );
@@ -255,8 +322,8 @@ function PlayerList({ room, playerId }) {
         <li key={player.id} className={player.id === playerId ? 'is-me' : ''}>
           <span className="avatar" aria-hidden="true">{initials(player.name)}</span>
           <span className="player-list-name">
-            {player.name}
-            {player.id === playerId && <span className="you-tag">You</span>}
+            <span className="player-list-name-text">{player.name}</span>
+            {player.id === playerId && <span className="you-suffix">· You</span>}
           </span>
           <span className="player-list-meta">
             {player.id === room.adminPlayerId
@@ -279,7 +346,10 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
       <p className="eyebrow">The table is forming</p>
       <h2 className="lobby-title">Share this code with your friends</h2>
       <div className="lobby-code" aria-label={`Room code ${roomCode}`}>{roomCode}</div>
-      <CopyCodeButton code={roomCode} large />
+      <div className="lobby-share-row">
+        <CopyCodeButton code={roomCode} large />
+        <ShareInviteButton code={roomCode} />
+      </div>
       <GoldRule />
       <div className="lobby-grid">
         <div className="lobby-players">
@@ -311,6 +381,7 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
           )}
         </div>
       </div>
+      <MakerCredit className="maker-credit-lobby" />
     </section>
   );
 }
@@ -350,26 +421,31 @@ function SeatPod({
   const pos = seatPosition(relativeIndex, total);
   const tone = playerStateTone(player);
 
+  const stateText = isWinner && playerStateLabel(player) !== 'Winner'
+    ? 'Winner'
+    : `${isTurn ? 'Turn · ' : ''}${playerStateLabel(player)}`;
   const content = (
     <>
       {room.status === 'chooseSeat' && <span className="seat-number">Seat {playerIndex + 1}</span>}
       <span className="pod-main">
-        <span className="avatar" aria-hidden="true">{initials(player.name)}</span>
+        <span className="avatar-wrap">
+          <span className="avatar" aria-hidden="true">{initials(player.name)}</span>
+          {isDealer && <span className="dealer-badge" title="Dealer" aria-label="Dealer">D</span>}
+        </span>
         <span className="pod-text">
           <span className="pod-name">
-            {room.status === 'chooseSeat' ? 'Choose here' : player.name}
-            {isMe && room.status !== 'chooseSeat' && <span className="you-tag">You</span>}
+            <span className="pod-name-text">
+              {room.status === 'chooseSeat' ? 'Choose here' : player.name}
+            </span>
+            {isMe && room.status !== 'chooseSeat' && <span className="you-suffix">· You</span>}
           </span>
           <span className="pod-coins">
             <span className="coin-dot" aria-hidden="true" />
             {player.coins} coins
           </span>
         </span>
-        {isDealer && <span className="dealer-badge" title="Dealer" aria-label="Dealer">D</span>}
       </span>
-      <span className={`state-pill tone-${tone}`}>
-        {isTurn ? 'Turn · ' : ''}{playerStateLabel(player)}
-      </span>
+      <span className={`state-pill tone-${isWinner ? 'winner' : tone}`}>{stateText}</span>
     </>
   );
 
@@ -409,9 +485,11 @@ function OpponentCards({ room, player, relativeIndex, total }) {
   const pos = cardsPosition(relativeIndex, total);
   const tone = playerStateTone(player);
   const backStatus = player.folded ? 'dropped' : player.sawCards ? 'open' : 'blind';
+  const isWinner = room.winnerId === player.id
+    && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
   return (
     <div
-      className={`opponent-cards tone-${tone}`}
+      className={`opponent-cards tone-${tone}${player.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}`}
       style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
       aria-label={`${player.name} has ${count} card${count === 1 ? '' : 's'}`}
     >
@@ -439,8 +517,13 @@ function OwnCards({ room, me }) {
   const count = Math.max(me.cardCount || 0, me.cards?.length || 0);
   if (!count || ['placeCut', 'chooseSeat', 'chooseOneCardMode', 'lobby'].includes(room.status)) return null;
   const backStatus = me.folded ? 'dropped' : me.sawCards ? 'open' : 'blind';
+  const isWinner = room.winnerId === me.id
+    && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
   return (
-    <div className="own-cards" aria-label="Your cards">
+    <div
+      className={`own-cards${me.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}`}
+      aria-label="Your cards"
+    >
       {Array.from({ length: count }).map((_, i) => {
         const card = me.cards?.[i];
         const hidden = me.cardsHidden || !card;
@@ -467,7 +550,7 @@ function PotCentre({ room }) {
       <span className="pot-label">Pot</span>
       <span className="pot-amount">{room.pot}</span>
       <span className="pot-coins" aria-hidden="true">
-        {Array.from({ length: Math.min(7, Math.max(1, Math.ceil((room.pot || 0) / 4))) }).map((_, i) => (
+        {Array.from({ length: Math.min(5, Math.max(1, Math.ceil((room.pot || 0) / 6))) }).map((_, i) => (
           <span key={i} className="pot-chip" style={{ '--chip-i': i }} />
         ))}
       </span>
@@ -545,7 +628,7 @@ function ChooseSeatPanel({ room, playerId, permissions }) {
             <PlayingCard card={pick.card} size="sm" />
             <span className="ranked-name">
               {pick.playerName}
-              {pick.playerId === playerId && <span className="you-tag">You</span>}
+              {pick.playerId === playerId && <span className="you-suffix">· You</span>}
             </span>
           </li>
         ))}
@@ -789,7 +872,7 @@ function PreviousCycle({ room }) {
   );
 }
 
-function InfoDrawer({ room, playerId, tab, setTab, onClose }) {
+function InfoDrawer({ room, playerId, tab, setTab, onClose, canEndSession, onEndSession }) {
   useEffect(() => {
     if (!tab) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -834,6 +917,18 @@ function InfoDrawer({ room, playerId, tab, setTab, onClose }) {
                 {statusLabel(room.status)} · {roundLabel(room.roundType, room.oneCardMode)} ·
                 {' '}Cycle {room.completedRounds}/{room.cycleTarget || '—'} · Pot {room.pot} coins
               </p>
+              {canEndSession && (
+                <div className="drawer-end-session">
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-wide"
+                    onClick={() => { onClose(); onEndSession(); }}
+                  >
+                    End Session
+                  </button>
+                  <p className="field-hint">Ends the game for everyone and generates the final settlement.</p>
+                </div>
+              )}
             </>
           )}
           {tab === 'result' && <PreviousCycle room={room} />}
@@ -940,8 +1035,14 @@ export default function App() {
 
   const [entryMode, setEntryMode] = useState('choose');
   const [name, setName] = useState(() => {
-    try { return window.localStorage.getItem('danka.playerName') || ''; } catch { return ''; }
+    try {
+      const saved = window.localStorage.getItem('danka.playerName');
+      if (saved) return saved;
+      const session = JSON.parse(window.localStorage.getItem('danka.session') || 'null');
+      return session?.name || '';
+    } catch { return ''; }
   });
+  const [installPrompt, setInstallPrompt] = useState(null);
   const [startingCoins, setStartingCoins] = useState(100);
   const [cyclesPerRound, setCyclesPerRound] = useState(20);
   const [joinCode, setJoinCode] = useState('');
@@ -953,6 +1054,48 @@ export default function App() {
 
   useDankaSound(room, soundOn);
 
+  // Capture the install prompt; only offered on home when the browser
+  // supports it and Danka is not already running as an installed app.
+  useEffect(() => {
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches
+      || window.navigator.standalone === true;
+    if (standalone) return undefined;
+    const onPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  async function handleInstall() {
+    if (!installPrompt) return;
+    const promptEvent = installPrompt;
+    setInstallPrompt(null);
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } catch { /* user dismissed or browser declined */ }
+  }
+
+  // Gentle vibration once when the turn arrives at you (not on first
+  // load or when rejoining mid-turn).
+  const wasMyTurnRef = useRef(null);
+  useEffect(() => {
+    if (!room) { wasMyTurnRef.current = null; return; }
+    const isMyTurn = room.status === 'betting'
+      && room.players[room.turnIndex]?.id === playerId;
+    if (wasMyTurnRef.current === false && isMyTurn) {
+      try { window.navigator.vibrate?.(60); } catch { /* unsupported */ }
+    }
+    wasMyTurnRef.current = isMyTurn;
+  }, [room, playerId]);
+
   function toggleSound() {
     setSoundOn((current) => {
       const next = !current;
@@ -963,6 +1106,29 @@ export default function App() {
 
   function rememberName() {
     try { window.localStorage.setItem('danka.playerName', name.trim()); } catch { /* private mode */ }
+  }
+
+  if (!room && danka.rejoining) {
+    return (
+      <main className="home rejoin-screen">
+        <div className="home-topbar">
+          <ConnectionStatus connected={connected} />
+          <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
+        </div>
+        <section className="home-hero">
+          <p className="eyebrow">A private card room</p>
+          <h1 className="wordmark">DANKA</h1>
+          <GoldRule />
+          <p className="home-tagline">Rejoining room {danka.rejoining}…</p>
+          <button type="button" className="btn btn-ghost rejoin-cancel" onClick={danka.cancelRejoin}>
+            Cancel and go home
+          </button>
+        </section>
+        <footer className="home-footer">
+          <MakerCredit />
+        </footer>
+      </main>
+    );
   }
 
   if (!room) {
@@ -984,11 +1150,12 @@ export default function App() {
         setJoinCode={setJoinCode}
         onCreate={() => { rememberName(); danka.createRoom({ playerName: name.trim(), startingCoins, cyclesPerRound }); }}
         onJoin={() => { rememberName(); danka.joinRoom({ roomCode: joinCode.trim(), playerName: name.trim() }); }}
+        installPrompt={installPrompt}
+        onInstall={handleInstall}
       />
     );
   }
 
-  const me = room.players.find((p) => p.id === playerId);
   const permissions = getPermissions(room, playerId);
   const atTable = !['lobby', 'sessionEnded'].includes(room.status);
 
@@ -1031,7 +1198,7 @@ export default function App() {
           <span className="room-code-chip" aria-label={`Room code ${roomCode}`}>
             Room <strong>{roomCode}</strong>
           </span>
-          <CopyCodeButton code={roomCode} />
+          <CopyCodeButton code={roomCode} iconOnly />
           <button type="button" className="btn btn-ghost btn-small" onClick={() => setDrawerTab('players')}>
             Players
           </button>
@@ -1041,11 +1208,6 @@ export default function App() {
             </button>
           )}
           <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
-          {permissions.canEndSession && (
-            <button type="button" className="btn btn-danger btn-small" onClick={confirmEndSession}>
-              End Session
-            </button>
-          )}
         </div>
       </header>
 
@@ -1083,11 +1245,10 @@ export default function App() {
           )}
           <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} />
           <div className="dock-area">
+            {room.lastActionMessage && (
+              <p className="last-action" title={room.lastActionMessage}>{room.lastActionMessage}</p>
+            )}
             <ActionDock room={room} playerId={playerId} actions={actions} />
-            <p className="last-action">
-              {me ? <>You are <strong>{me.name}</strong>{permissions.isAdmin ? ' · Host' : ''}. </> : null}
-              {room.lastActionMessage}
-            </p>
           </div>
         </>
       )}
@@ -1102,6 +1263,8 @@ export default function App() {
         tab={drawerTab}
         setTab={setDrawerTab}
         onClose={() => setDrawerTab(null)}
+        canEndSession={permissions.canEndSession}
+        onEndSession={confirmEndSession}
       />
     </main>
   );
