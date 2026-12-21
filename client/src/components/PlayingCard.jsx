@@ -1,29 +1,43 @@
-export default function PlayingCard({ card, hidden = false, backStatus = "blind" }) {
+export default function PlayingCard({
+  card,
+  hidden = false,
+  backStatus = 'blind',
+  size = 'md',
+  className = '',
+  style,
+}) {
   if (hidden || !card) {
     return (
-      <div className={`card premium-card card-back clean-card-back animated-card back-${backStatus}`} aria-label="Hidden Danka card">
-        <div className="back-pattern">
-          <span className="back-logo">D</span>
-        </div>
+      <div
+        className={`playing-card card-back back-${backStatus} card-${size} ${className}`}
+        style={style}
+        role="img"
+        aria-label="Face-down card"
+      >
+        <span className="card-back-frame" aria-hidden="true">
+          <span className="card-back-monogram">D</span>
+        </span>
       </div>
     );
   }
 
   const red = card.color === 'red';
-  const label = card.label;
-  const suit = card.suit;
-
   return (
-    <div className={`card premium-card face-card clean-face-card animated-card ${red ? 'red' : 'black'}`} aria-label={`${label}${suit}`}>
-      <div className="clean-corner top-left rank-only">
-        <strong>{label}</strong>
-      </div>
-      <div className="clean-card-center suit-only">
-        <span>{suit}</span>
-      </div>
-      <div className="clean-corner bottom-right rank-only">
-        <strong>{label}</strong>
-      </div>
+    <div
+      className={`playing-card card-face ${red ? 'is-red' : 'is-black'} card-${size} ${className}`}
+      style={style}
+      role="img"
+      aria-label={`${card.label} of ${card.suitName || card.suit}`}
+    >
+      <span className="card-corner corner-top" aria-hidden="true">
+        <strong>{card.label}</strong>
+        <span>{card.suit}</span>
+      </span>
+      <span className="card-centre-suit" aria-hidden="true">{card.suit}</span>
+      <span className="card-corner corner-bottom" aria-hidden="true">
+        <strong>{card.label}</strong>
+        <span>{card.suit}</span>
+      </span>
     </div>
   );
 }
