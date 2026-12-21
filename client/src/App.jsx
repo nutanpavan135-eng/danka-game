@@ -323,16 +323,16 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
 function seatPosition(relativeIndex, total) {
   const angle = (2 * Math.PI * relativeIndex) / Math.max(total, 1);
   return {
-    x: 50 + 42 * Math.sin(angle),
-    y: 50 + 41 * Math.cos(angle),
+    x: 50 + 43 * Math.sin(angle),
+    y: 50 + 39 * Math.cos(angle),
   };
 }
 
 function cardsPosition(relativeIndex, total) {
   const seat = seatPosition(relativeIndex, total);
   return {
-    x: 50 + (seat.x - 50) * 0.6,
-    y: 50 + (seat.y - 50) * 0.56,
+    x: 50 + (seat.x - 50) * 0.58,
+    y: 50 + (seat.y - 50) * 0.52,
   };
 }
 
@@ -373,8 +373,10 @@ function SeatPod({
     </>
   );
 
+  const zone = isMe ? 'zone-me' : pos.y < 26 ? 'zone-top' : pos.x < 26 ? 'zone-left' : pos.x > 74 ? 'zone-right' : 'zone-mid';
   const className = [
     'seat-pod',
+    zone,
     isMe ? 'is-me' : '',
     isTurn ? 'is-turn' : '',
     isWinner ? 'is-winner' : '',
@@ -424,7 +426,7 @@ function OpponentCards({ room, player, relativeIndex, total }) {
             backStatus={backStatus}
             size="sm"
             className="fan-card"
-            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 7}deg` }}
+            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 4}deg` }}
           />
         );
       })}
@@ -450,7 +452,7 @@ function OwnCards({ room, me }) {
             backStatus={backStatus}
             size="lg"
             className="fan-card own-fan-card"
-            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 5}deg`, '--fan-lift': `${Math.abs(i - (count - 1) / 2) * 5}px` }}
+            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 3.5}deg`, '--fan-lift': `${Math.abs(i - (count - 1) / 2) * 3}px` }}
           />
         );
       })}
@@ -524,7 +526,7 @@ function ChooseSeatPanel({ room, playerId, permissions }) {
   const order = room.placeCut?.order || [];
   const highest = order[0];
   return (
-    <section className="centre-panel" aria-label="Place Cut result">
+    <section className="centre-panel centre-panel-compact" aria-label="Place Cut result">
       <p className="eyebrow">Place Cut result</p>
       <h2 className="centre-title">
         {permissions.canChooseSeat
@@ -776,7 +778,7 @@ function PreviousCycle({ room }) {
             </div>
             <div className="result-cards">
               {(player.cards || []).map((card, i) => (
-                <PlayingCard key={i} card={card} size="sm" />
+                <PlayingCard key={i} card={card} size="md" />
               ))}
               <span className="muted result-text">{player.orderedCardsText}</span>
             </div>
