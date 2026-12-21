@@ -1,652 +1,430 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDankaRoom } from './hooks/useDankaRoom';
-import PlayerSeat from './components/PlayerSeat';
+import { useDankaSound } from './hooks/useDankaSound';
 import PlayingCard from './components/PlayingCard';
-import ActionButtons from './components/ActionButtons';
+import ActionDock from './components/ActionDock';
 import SettlementPanel from './components/SettlementPanel';
-import RoomCodeBadge from './components/RoomCodeBadge';
-import { roundLabel } from './utils/displayHelpers';
+import HandRanking from './components/HandRanking';
 import { getPermissions } from './utils/buttonPermissions';
-import { triggerHaptic } from './utils/haptics';
+import {
+  roundLabel,
+  statusLabel,
+  playerStateLabel,
+  playerStateTone,
+  initials,
+  cardText,
+} from './utils/displayHelpers';
 
-const DEAL_SHUFFLE_MS = 1500;
-const DEAL_CARD_STEP_MS = 300;
-const DEAL_CARD_FLIGHT_MS = 560;
-const DEAL_REVEAL_LAG_MS = 430;
-const SHUFFLE_LAYER_MS = 1650;
+/* ------------------------------------------------------------------ */
+/* Small shared pieces                                                 */
+/* ------------------------------------------------------------------ */
 
+function GoldRule() {
+  return (
+    <div className="gold-rule" aria-hidden="true">
+      <span className="gold-rule-line" />
+      <span className="gold-rule-diamond" />
+      <span className="gold-rule-line" />
+    </div>
+  );
+}
 
-function useDankaSoundEffects(room) {
-  const audioRef = useRef(null);
-  const unlockedRef = useRef(false);
-  const previousRef = useRef({ status: null, pot: null, winnerId: null, wellCutId: null, oneCardId: null });
+function SoundToggle({ soundOn, onToggle }) {
+  return (
+    <button
+      type="button"
+      className="pill-toggle"
+      onClick={onToggle}
+      aria-pressed={soundOn}
+      aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}
+    >
+      Sound {soundOn ? 'on' : 'off'}
+    </button>
+  );
+}
 
-  function getAudioContext() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return null;
-    if (!audioRef.current) audioRef.current = new AudioContextClass();
-    return audioRef.current;
-  }
+function ConnectionStatus({ connected }) {
+  return (
+    <span className={`connection ${connected ? 'is-connected' : 'is-offline'}`} role="status">
+      <span className="connection-dot" aria-hidden="true" />
+      {connected ? 'Connected' : 'Reconnecting…'}
+    </span>
+  );
+}
 
-  function unlockAudio() {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
-    unlockedRef.current = true;
-  }
-
-  function tone(frequency, duration = 0.08, type = 'sine', volume = 0.045, delay = 0) {
-    if (!unlockedRef.current) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const start = ctx.currentTime + delay;
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, start);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(start);
-    oscillator.stop(start + duration + 0.03);
-  }
-
-  function chipClink() {
-    tone(880, 0.025, 'square', 0.018, 0);
-    tone(1320, 0.022, 'triangle', 0.014, 0.028);
-    tone(720, 0.03, 'square', 0.012, 0.055);
-    tone(1160, 0.025, 'triangle', 0.011, 0.083);
-  }
-
-  function cardFlick(delay = 0) {
-    tone(360, 0.026, 'triangle', 0.012, delay);
-    tone(210, 0.018, 'square', 0.006, delay + 0.018);
-    tone(520, 0.018, 'sine', 0.007, delay + 0.034);
-  }
-
-  function shuffleRustle() {
-    Array.from({ length: 18 }).forEach((_, i) => {
-      const sweep = i < 9 ? i : 17 - i;
-      tone(135 + sweep * 18, 0.02, 'sawtooth', 0.007, i * 0.055);
-    });
-    tone(420, 0.04, 'triangle', 0.012, 1.02);
-    tone(260, 0.045, 'square', 0.009, 1.12);
-  }
-
-  function dealSoundSequence(totalCards = 0) {
-    shuffleRustle();
-    Array.from({ length: Math.min(30, totalCards) }).forEach((_, i) => {
-      cardFlick((DEAL_SHUFFLE_MS + i * DEAL_CARD_STEP_MS) / 1000);
-    });
-  }
-
-  function play(name, detail = {}) {
-    if (name === 'deal') {
-      dealSoundSequence(detail.totalCards || 0);
-    } else if (name === 'flip') {
-      tone(520, 0.06, 'square', 0.025, 0);
-      tone(760, 0.08, 'sine', 0.035, 0.06);
-    } else if (name === 'coin') {
-      chipClink();
-    } else if (name === 'winner') {
-      [523, 659, 784, 1046].forEach((freq, i) => tone(freq, 0.13, 'sine', 0.045, i * 0.09));
-    } else if (name === 'wellCut') {
-      [180, 250, 360, 520].forEach((freq, i) => tone(freq, 0.16, 'sawtooth', 0.035, i * 0.08));
-    } else if (name === 'drop') {
-      tone(180, 0.11, 'sawtooth', 0.035, 0);
+function CopyCodeButton({ code, large = false }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(String(code));
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = String(code);
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
     }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
   }
-
-  useEffect(() => {
-    const handler = () => unlockAudio();
-    window.addEventListener('pointerdown', handler, { once: true });
-    window.addEventListener('keydown', handler, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', handler);
-      window.removeEventListener('keydown', handler);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!room) return;
-    const prev = previousRef.current;
-    if (prev.status && prev.status !== room.status) {
-      if (room.status === 'betting') {
-        play('deal', { totalCards: room.players.length * cardDealCountForRoom(room) });
-      }
-      if (room.status === 'roundOver' || room.status === 'cycleBreak') play('winner');
-    }
-    if (prev.pot !== null && room.pot > prev.pot) play('coin');
-    if (prev.winnerId !== room.winnerAnnouncement?.id && room.winnerAnnouncement?.id) play('winner');
-    if (prev.wellCutId !== room.wellCutAnnouncement?.id && room.wellCutAnnouncement?.id) play('wellCut');
-    if (prev.oneCardId !== room.oneCardModeAnnouncement?.id && room.oneCardModeAnnouncement?.id) play('flip');
-    previousRef.current = {
-      status: room.status,
-      pot: room.pot,
-      winnerId: room.winnerAnnouncement?.id || null,
-      wellCutId: room.wellCutAnnouncement?.id || null,
-      oneCardId: room.oneCardModeAnnouncement?.id || null,
-    };
-  }, [room?.status, room?.pot, room?.winnerAnnouncement?.id, room?.wellCutAnnouncement?.id, room?.oneCardModeAnnouncement?.id]);
-}
-
-function useDankaHapticEvents(room) {
-  const previousRef = useRef({ status: null, pot: null, winnerId: null, wellCutId: null, oneCardId: null });
-
-  useEffect(() => {
-    if (!room) return;
-    const prev = previousRef.current;
-
-    if (prev.status && prev.status !== room.status) {
-      if (room.status === 'betting') triggerHaptic('selection');
-      if (room.status === 'roundOver' || room.status === 'cycleBreak') triggerHaptic('success');
-    }
-    if (prev.pot !== null && room.pot > prev.pot) triggerHaptic('tap');
-    if (prev.winnerId !== room.winnerAnnouncement?.id && room.winnerAnnouncement?.id) triggerHaptic('success');
-    if (prev.wellCutId !== room.wellCutAnnouncement?.id && room.wellCutAnnouncement?.id) triggerHaptic('selection');
-    if (prev.oneCardId !== room.oneCardModeAnnouncement?.id && room.oneCardModeAnnouncement?.id) triggerHaptic('selection');
-
-    previousRef.current = {
-      status: room.status,
-      pot: room.pot,
-      winnerId: room.winnerAnnouncement?.id || null,
-      wellCutId: room.wellCutAnnouncement?.id || null,
-      oneCardId: room.oneCardModeAnnouncement?.id || null,
-    };
-  }, [room?.status, room?.pot, room?.winnerAnnouncement?.id, room?.wellCutAnnouncement?.id, room?.oneCardModeAnnouncement?.id]);
-}
-
-function cardText(card) {
-  return card ? `${card.label}${card.suit}` : 'Hidden';
-}
-
-function PlaceCutResultCard({ card }) {
-  if (!card) return null;
   return (
-    <div className={`placecut-result-card ${card.color === 'red' ? 'red' : 'black'}`} aria-label={cardText(card)}>
-      <span className="placecut-result-rank">{card.label}</span>
-      <span className="placecut-result-suit">{card.suit}</span>
+    <button
+      type="button"
+      className={`btn btn-ghost ${large ? '' : 'btn-small'}`}
+      onClick={copy}
+      aria-label={`Copy room code ${code}`}
+    >
+      {copied ? 'Copied' : 'Copy code'}
+    </button>
+  );
+}
+
+function Stepper({ label, value, setValue, min, max, step = 1, hint }) {
+  const clamp = (v) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
+  return (
+    <div className="field">
+      <span className="field-label" id={`label-${label.replace(/\s+/g, '-')}`}>{label}</span>
+      <div className="stepper">
+        <button type="button" aria-label={`Decrease ${label}`} onClick={() => setValue(clamp(value - step))}>−</button>
+        <input
+          type="number"
+          inputMode="numeric"
+          aria-labelledby={`label-${label.replace(/\s+/g, '-')}`}
+          min={min}
+          max={max}
+          value={value}
+          onChange={(e) => setValue(clamp(Number(e.target.value)))}
+        />
+        <button type="button" aria-label={`Increase ${label}`} onClick={() => setValue(clamp(value + step))}>+</button>
+      </div>
+      {hint && <p className="field-hint">{hint}</p>}
     </div>
   );
 }
 
-function polygonPoints(sides, cx = 50, cy = 50, r = 44) {
-  const n = Math.max(3, Math.min(13, sides));
-  return Array.from({ length: n }).map((_, i) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    const x = cx + r * Math.cos(angle);
-    const y = cy + r * Math.sin(angle);
-    return `${x.toFixed(1)}% ${y.toFixed(1)}%`;
-  }).join(', ');
-}
+/* ------------------------------------------------------------------ */
+/* Home                                                                */
+/* ------------------------------------------------------------------ */
 
-function potChipCount(pot) {
-  if (!pot) return 5;
-  return Math.min(18, Math.max(5, Math.ceil(pot / 2)));
-}
+const HERO_CARDS = [
+  { label: 'Q', suit: '♦', suitName: 'Diamonds', color: 'red' },
+  { label: 'A', suit: '♠', suitName: 'Spades', color: 'black' },
+  { label: 'K', suit: '♥', suitName: 'Hearts', color: 'red' },
+];
 
-function PotOnTable({ pot }) {
-  const chipLayout = [
-    [-32, 14, -18], [-16, 7, 10], [1, 13, -6], [18, 6, 17], [34, 14, -12],
-    [-25, -3, 22], [-8, -10, -15], [10, -4, 8], [28, -11, -24],
-    [-16, -24, -8], [3, -30, 16], [22, -23, -14],
-    [-28, 25, 14], [-5, 26, -20], [17, 24, 9], [39, 25, -10],
-    [-1, -43, 7], [17, -38, -18],
-  ];
-  const chips = Array.from({ length: potChipCount(pot) });
+function HomeScreen({
+  connected, error, soundOn, onToggleSound,
+  entryMode, setEntryMode, name, setName,
+  startingCoins, setStartingCoins, cyclesPerRound, setCyclesPerRound,
+  joinCode, setJoinCode, onCreate, onJoin,
+}) {
+  const nameReady = name.trim().length > 0;
   return (
-    <div className="table-pot-layer casino-pot" aria-label={`Pot ${pot}`}>
-      <div className="casino-pot-stack table-pot-stack" aria-hidden="true" key={`pot-stack-${pot}`}>
-        {chips.map((_, index) => {
-          const [x, y, rotation] = chipLayout[index % chipLayout.length];
-          const stackLift = Math.floor(index / chipLayout.length) * 5;
-          return (
-            <span
-              key={index}
-              className={`pot-casino-chip chip-tone-${index % 4}`}
-              style={{
-                '--i': index,
-                '--chip-x': `${x}px`,
-                '--chip-y': `${y - stackLift}px`,
-                '--chip-rot': `${rotation}deg`,
-                '--chip-z': index + 1,
-              }}
-            />
-          );
-        })}
+    <main className="home">
+      <div className="home-topbar">
+        <ConnectionStatus connected={connected} />
+        <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
       </div>
-      <b className="table-pot-label">Pot: {pot}</b>
-    </div>
-  );
-}
 
-function PlaceCutDeck({ room, playerId, actions }) {
-  if (room.status !== 'placeCut') return null;
-  const picks = room.placeCut?.picks || [];
-  const myPick = picks.find((p) => p.playerId === playerId);
-  const pickedIds = new Set(picks.map((p) => p.playerId));
-  const waitingPlayers = room.players.filter((player) => !pickedIds.has(player.id));
-  const pickedNames = picks.map((pick) => pick.playerName).filter(Boolean);
-  const waitingNames = waitingPlayers.map((player) => player.name).join(', ');
-  const remaining = room.placeCut?.remainingCards ?? Math.max(0, 52 - picks.length);
-  const cards = Array.from({ length: remaining });
-
-  return (
-    <div className="placecut-table-layer placecut-focus-layer">
-      <div className="placecut-instructions">
-        <h2>Place Cut</h2>
-        <p>Pick any facedown card from the spread. Your selected card will appear beside your player.</p>
-        {myPick?.card && <strong>You picked {cardText(myPick.card)}</strong>}
-      </div>
-      <div className="deck-spread" style={{ '--deck-count': cards.length }}>
-        {cards.map((_, index) => {
-          const row = Math.floor(index / 13);
-          const col = index % 13;
-          const angle = ((index % 7) - 3) * 3;
-          return (
-            <button
-              key={index}
-              type="button"
-              disabled={!!myPick}
-              className="spread-card hidden-card"
-              style={{ '--row': row, '--col': col, transform: `rotate(${angle}deg)` }}
-              onClick={() => actions.pickPlaceCutCard(index)}
-              title="Pick this card"
-            >
-              D
-            </button>
-          );
-        })}
-      </div>
-      <aside className="placecut-status-strip" aria-label="Place Cut player status">
-        <b>Picked {picks.length}/{room.players.length}</b>
-        {waitingPlayers.length > 0 && <span>Waiting: {waitingNames}</span>}
-        {waitingPlayers.length === 0 && <span>All players picked.</span>}
-        {pickedNames.length > 0 && <small>Done: {pickedNames.join(', ')}</small>}
-      </aside>
-    </div>
-  );
-}
-
-function PlaceCutRanking({ room, actions, playerId }) {
-  if (room.status !== 'chooseSeat') return null;
-  const order = room.placeCut?.order || [];
-  const highest = order[0];
-  const canChoose = room.placeCut?.highestPlayerId === playerId;
-  const helperText = canChoose
-    ? 'Tap a seat to become dealer.'
-    : `Waiting for ${highest?.playerName || 'the highest card holder'} to choose a seat.`;
-
-  return (
-    <div className="placecut-table-layer ranking-layer">
-      <div className="placecut-instructions">
-        <h2>Place Cut Result</h2>
-        <p>Picked cards are arranged from highest to lowest. Highest card holder chooses the first seat.</p>
-        {highest && <strong>{highest.playerName} picked highest: {cardText(highest.card)}</strong>}
-      </div>
-      <div className="ranked-picks">
-        {order.map((pick, index) => (
-          <div key={pick.playerId} className={`ranked-pick ${index === 0 ? 'top-rank' : ''}`}>
-            <span>#{index + 1}</span>
-            <PlaceCutResultCard card={pick.card} />
-            <b>{pick.playerName}</b>
-          </div>
-        ))}
-      </div>
-      <p className="seat-choose-hint">{helperText}</p>
-    </div>
-  );
-}
-
-function CycleResultPanel({ room }) {
-  const reveal = room.lastCycleReveal;
-  if (!reveal) return null;
-  return (
-    <section className="cycle-result-panel">
-      <div className="between row wrap">
-        <div>
-          <h2>Previous Cycle Result</h2>
-          <p className="muted">Winner cards are highlighted. Cards stay visible until the next deal.</p>
+      <section className="home-hero">
+        <p className="eyebrow">A private card room</p>
+        <h1 className="wordmark">DANKA</h1>
+        <GoldRule />
+        <div className="hero-cards" aria-hidden="true">
+          {HERO_CARDS.map((card, i) => (
+            <PlayingCard key={card.label} card={card} size="lg" className={`hero-card hero-card-${i}`} />
+          ))}
         </div>
-        <div className="winner-badge">{reveal.winnerName} won with {reveal.winningHand?.name}</div>
-      </div>
-      <div className="result-grid">
-        {reveal.players.map((player, index) => (
-          <div key={player.id} className={`result-player ${player.id === reveal.winnerId ? 'winner-result' : ''}`}>
-            <div className="row between">
-              <b>#{index + 1} {player.name}</b>
-              <span className="muted">{player.handName}</span>
+        <p className="home-tagline">The game you play with friends, wherever they are.</p>
+      </section>
+
+      <section className="home-panel" aria-live="polite">
+        {entryMode === 'choose' && (
+          <>
+            <div className="entry-choices">
+              <button type="button" className="entry-choice" onClick={() => setEntryMode('create')}>
+                <span className="entry-choice-title">Create Room</span>
+                <span className="entry-choice-sub">Start a new table and invite your friends.</span>
+              </button>
+              <button type="button" className="entry-choice" onClick={() => setEntryMode('join')}>
+                <span className="entry-choice-title">Join Room</span>
+                <span className="entry-choice-sub">Enter the room code your friend shared.</span>
+              </button>
             </div>
-            <div className="muted result-summary">{player.handName}: {player.orderedCardsText}</div>
-            <div className="cards">
-              {(player.cards || []).map((card, cardIndex) => <PlayingCard key={cardIndex} card={card} hidden={false} />)}
+          </>
+        )}
+
+        {entryMode === 'create' && (
+          <form
+            className="entry-form"
+            onSubmit={(e) => { e.preventDefault(); if (nameReady) onCreate(); }}
+          >
+            <button type="button" className="back-link" onClick={() => setEntryMode('choose')}>← Back</button>
+            <h2 className="panel-title">Create Room</h2>
+            <div className="field">
+              <label className="field-label" htmlFor="create-name">Your name</label>
+              <input
+                id="create-name"
+                className="text-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your name"
+                autoComplete="name"
+                maxLength={24}
+              />
             </div>
-          </div>
-        ))}
+            <div className="field-row">
+              <Stepper label="Coins per person" value={startingCoins} setValue={setStartingCoins} min={1} max={100000} step={10} />
+              <Stepper
+                label="Cycles per round"
+                value={cyclesPerRound}
+                setValue={setCyclesPerRound}
+                min={1}
+                max={50}
+                hint="After this many cycles, the table takes a round break."
+              />
+            </div>
+            <button type="submit" className="btn btn-primary btn-wide" disabled={!nameReady || !connected}>
+              Create Room
+            </button>
+          </form>
+        )}
+
+        {entryMode === 'join' && (
+          <form
+            className="entry-form"
+            onSubmit={(e) => { e.preventDefault(); if (nameReady && joinCode.trim()) onJoin(); }}
+          >
+            <button type="button" className="back-link" onClick={() => setEntryMode('choose')}>← Back</button>
+            <h2 className="panel-title">Join Room</h2>
+            <div className="field">
+              <label className="field-label" htmlFor="join-name">Your name</label>
+              <input
+                id="join-name"
+                className="text-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your name"
+                autoComplete="name"
+                maxLength={24}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="join-code">Room code</label>
+              <input
+                id="join-code"
+                className="text-input code-input"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.replace(/\s+/g, ''))}
+                placeholder="Enter room code"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={12}
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-wide"
+              disabled={!nameReady || !joinCode.trim() || !connected}
+            >
+              Join Room
+            </button>
+          </form>
+        )}
+
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {!connected && <p className="muted home-connecting">Connecting to the card room…</p>}
+      </section>
+
+      <footer className="home-footer">
+        <HandRanking compact />
+      </footer>
+    </main>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Lobby                                                               */
+/* ------------------------------------------------------------------ */
+
+function PlayerList({ room, playerId }) {
+  return (
+    <ul className="player-list">
+      {room.players.map((player, index) => (
+        <li key={player.id} className={player.id === playerId ? 'is-me' : ''}>
+          <span className="avatar" aria-hidden="true">{initials(player.name)}</span>
+          <span className="player-list-name">
+            {player.name}
+            {player.id === playerId && <span className="you-tag">You</span>}
+          </span>
+          <span className="player-list-meta">
+            {player.id === room.adminPlayerId
+              ? 'Host'
+              : index === room.dealerIndex && room.status !== 'lobby'
+                ? 'Dealer'
+                : playerStateLabel(player)}
+            {' · '}{player.coins} coins
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
+  const enoughPlayers = room.players.length >= 2;
+  return (
+    <section className="lobby">
+      <p className="eyebrow">The table is forming</p>
+      <h2 className="lobby-title">Share this code with your friends</h2>
+      <div className="lobby-code" aria-label={`Room code ${roomCode}`}>{roomCode}</div>
+      <CopyCodeButton code={roomCode} large />
+      <GoldRule />
+      <div className="lobby-grid">
+        <div className="lobby-players">
+          <h3 className="drawer-heading">Players · {room.players.length}</h3>
+          <PlayerList room={room} playerId={playerId} />
+          {!enoughPlayers && <p className="muted">Waiting for at least one more player to join…</p>}
+        </div>
+        <div className="lobby-settings">
+          <h3 className="drawer-heading">This table</h3>
+          <dl className="settings-list">
+            <div><dt>Coins per person</dt><dd>{room.startingCoins}</dd></div>
+            <div><dt>Cycles per round</dt><dd>{room.cyclesPerRound}</dd></div>
+            <div><dt>First step</dt><dd>Place Cut decides seats &amp; dealer</dd></div>
+          </dl>
+          {permissions.isAdmin ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary btn-wide"
+                disabled={!enoughPlayers}
+                onClick={actions.startGame}
+              >
+                Start Game
+              </button>
+              {!enoughPlayers && <p className="field-hint">Start unlocks when a friend joins.</p>}
+            </>
+          ) : (
+            <p className="muted lobby-waiting">Waiting for the host to start the game…</p>
+          )}
+        </div>
       </div>
     </section>
   );
 }
-function TableActionBanner({ room, playerId, permissions }) {
-  const me = room.players.find((p) => p.id === playerId);
-  const highest = room.placeCut?.order?.[0];
-  const current = room.players[room.turnIndex];
-  let text = '';
 
-  if (room.status === 'placeCut') {
-    text = permissions.canPickPlaceCutCard
-      ? 'Your turn: pick one Place Cut card from the table.'
-      : me?.status === 'Picked Place Cut'
-        ? 'You picked your Place Cut card. Waiting for the other players.'
-        : 'Waiting for players to pick their Place Cut cards.';
-  } else if (room.status === 'chooseSeat') {
-    text = permissions.canChooseSeat
-      ? 'Your turn: choose a seat. You will become dealer.'
-      : `Waiting for ${highest?.playerName || 'the highest card holder'} to choose a seat.`;
-  } else if (room.status === 'chooseOneCardMode') {
-    if (current?.id === playerId) text = 'Single-card special cycle: choose whether Highest Card Wins or Lowest Card Wins.';
-    else text = `Waiting for ${current?.name || "the dealer's left-side player"} to choose Highest or Lowest for the single-card cycle.`;
-  } else if (room.status === 'betting') {
-    const singleCardText = room.roundType === 'one' ? ` Single-card rule: ${room.oneCardMode === 'lowest' ? 'Lowest Card Wins' : 'Highest Card Wins'}.` : '';
-    if (current?.id === playerId) {
-      if (permissions.canSeeCards && permissions.canBlindBet && permissions.canCut) text = 'Your turn: you may See Cards, Blind Bet, or use Cut.';
-      else if (permissions.canSeeCards && permissions.canBlindBet) text = 'Your turn: you may See Cards or Blind Bet.';
-      else if (permissions.canOpenBet) text = `Your turn: place an Open Bet, or use another valid action.${singleCardText}`;
-      else if (permissions.canDrop && permissions.canShow) text = 'Your turn: choose Drop or Show.';
-      else if (permissions.canDrop && permissions.canSide) text = 'Your turn: choose Drop or Ask Side.';
-      else text = `Your turn: take your next action.${singleCardText}`;
-    } else {
-      text = `Waiting for ${current?.name || 'the current player'} to take an action.${singleCardText}`;
-    }
-  } else if (room.status === 'cycleBreak') {
-    text = 'Cycle complete. Choose Place Cut, Continue, or Leave.';
-  } else if (room.status === 'roundOver') {
-    const dealer = room.players[room.dealerIndex];
-    const dealLocked = permissions.canStartNextRound && ((room.nextCycleDealReadyInMs || 0) > 0 || (room.nextCycleDealReadyAt || 0) > Date.now());
-    text = permissions.canStartNextRound
-      ? dealLocked
-        ? 'Cards are revealed. Take a moment before dealing the next cycle.'
-        : 'You won the previous cycle. Deal Next Cycle is ready.'
-      : `Waiting for ${dealer?.name || 'the dealer'} to deal the next cycle.`;
-  }
+/* ------------------------------------------------------------------ */
+/* Table                                                               */
+/* ------------------------------------------------------------------ */
 
-  if (!text) return null;
-  return <div className="table-action-banner">{text}</div>;
-}
-
-
-
-function getPerspectivePosition(relativeIndex, n) {
-  // Seats stay on the outer rail of the table; cards are positioned separately on the felt.
-  if (relativeIndex === 0) return { x: 50, y: 88, scale: 1.10, zone: 'me' };
-
-  const preset = {
-    2: { 1: { x: 50, y: 16, scale: 0.9, zone: 'far' } },
-    3: {
-      1: { x: 90, y: 38, scale: 0.9, zone: 'right-rail' },
-      2: { x: 10, y: 38, scale: 0.9, zone: 'left-rail' },
-    },
-    4: {
-      1: { x: 90, y: 45, scale: 0.9, zone: 'right-rail' },
-      2: { x: 50, y: 16, scale: 0.86, zone: 'far' },
-      3: { x: 10, y: 45, scale: 0.9, zone: 'left-rail' },
-    },
-    5: {
-      1: { x: 90, y: 52, scale: 0.88, zone: 'right-rail' },
-      2: { x: 64, y: 16, scale: 0.84, zone: 'far' },
-      3: { x: 36, y: 16, scale: 0.84, zone: 'far' },
-      4: { x: 10, y: 52, scale: 0.88, zone: 'left-rail' },
-    },
+/** Own seat at the bottom; everyone else around the ellipse. */
+function seatPosition(relativeIndex, total) {
+  const angle = (2 * Math.PI * relativeIndex) / Math.max(total, 1);
+  return {
+    x: 50 + 42 * Math.sin(angle),
+    y: 50 + 41 * Math.cos(angle),
   };
-
-  if (preset[n] && preset[n][relativeIndex]) return preset[n][relativeIndex];
-
-  const angle = 90 - (360 * relativeIndex) / n;
-  const x = 50 + 46 * Math.cos((Math.PI / 180) * angle);
-  const y = 50 + 41 * Math.sin((Math.PI / 180) * angle);
-  const railX = Math.max(10, Math.min(90, x));
-  const railY = Math.max(16, Math.min(88, y));
-  const frontScale = railY > 70 ? 1.02 : railY < 22 ? 0.84 : 0.9;
-  return { x: railX, y: railY, scale: frontScale, zone: railY > 70 ? 'near' : railY < 25 ? 'far' : railX > 50 ? 'right-rail' : 'left-rail' };
 }
 
-function getCardTargetPosition(relativeIndex, n) {
-  const seat = getPerspectivePosition(relativeIndex, n);
-  if (relativeIndex === 0) return { x: seat.x, y: Math.max(8, seat.y - 14), scale: 0.98, zone: 'me-cards attached-cards' };
-
-  const preset = {
-    2: { 1: { x: seat.x, y: Math.max(8, seat.y - 8), scale: 0.76, zone: 'far-cards attached-cards' } },
-    3: {
-      1: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.76, zone: 'right-cards attached-cards' },
-      2: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.76, zone: 'left-cards attached-cards' },
-    },
-    4: {
-      1: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.76, zone: 'right-cards attached-cards' },
-      2: { x: seat.x, y: Math.max(8, seat.y - 8), scale: 0.74, zone: 'far-cards attached-cards' },
-      3: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.76, zone: 'left-cards attached-cards' },
-    },
-    5: {
-      1: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.74, zone: 'right-cards attached-cards' },
-      2: { x: seat.x, y: Math.max(8, seat.y - 8), scale: 0.70, zone: 'far-cards attached-cards' },
-      3: { x: seat.x, y: Math.max(8, seat.y - 8), scale: 0.70, zone: 'far-cards attached-cards' },
-      4: { x: seat.x, y: Math.max(12, seat.y - 9), scale: 0.74, zone: 'left-cards attached-cards' },
-    },
+function cardsPosition(relativeIndex, total) {
+  const seat = seatPosition(relativeIndex, total);
+  return {
+    x: 50 + (seat.x - 50) * 0.6,
+    y: 50 + (seat.y - 50) * 0.56,
   };
-
-  if (preset[n] && preset[n][relativeIndex]) return preset[n][relativeIndex];
-  const angle = 90 - (360 * relativeIndex) / n;
-  const x = seat.x;
-  const y = Math.max(8, seat.y - (seat.zone === 'far' ? 8 : seat.y > 70 ? 14 : 9));
-  return { x, y, scale: y > 58 ? 0.80 : y < 24 ? 0.70 : 0.74, zone: `${x > 58 ? 'right-cards' : x < 42 ? 'left-cards' : 'far-cards'} attached-cards` };
 }
 
-function useDealtCardVisibility(room, myIndex) {
-  const [visibleCounts, setVisibleCounts] = useState({});
-  const n = room.players.length || 1;
-  const cardsEach = cardDealCountForRoom(room);
-  const dealKey = `${room.status}-${room.completedRounds}-${room.roundType}-${room.dealerIndex}-${room.players.map((p) => p.cardCount || 0).join('.')}`;
-
-  useEffect(() => {
-    if (room.status !== 'betting' || cardsEach <= 0) {
-      setVisibleCounts({});
-      return;
-    }
-
-    const initialCounts = Object.fromEntries(room.players.map((p) => [p.id, 0]));
-    setVisibleCounts(initialCounts);
-    const timers = [];
-    let order = 0;
-
-    for (let round = 0; round < cardsEach; round += 1) {
-      for (let offset = 1; offset <= n; offset += 1) {
-        const playerIndex = (room.dealerIndex - offset + n) % n;
-        const player = room.players[playerIndex];
-        const delay = DEAL_SHUFFLE_MS + order * DEAL_CARD_STEP_MS + DEAL_REVEAL_LAG_MS;
-        timers.push(setTimeout(() => {
-          setVisibleCounts((current) => ({
-            ...current,
-            [player.id]: Math.max(current[player.id] || 0, round + 1),
-          }));
-        }, delay));
-        order += 1;
-      }
-    }
-
-    timers.push(setTimeout(() => {
-      setVisibleCounts(Object.fromEntries(room.players.map((p) => [p.id, Math.max(p.cardCount || 0, p.cards?.length || 0)])));
-    }, DEAL_SHUFFLE_MS + order * DEAL_CARD_STEP_MS + DEAL_REVEAL_LAG_MS + 500));
-
-    return () => timers.forEach(clearTimeout);
-  }, [dealKey, myIndex]);
-
-  return visibleCounts;
-}
-
-function roleTextForPlayer(room, playerIndex, n) {
-  if (playerIndex === room.dealerIndex) return 'Dealer';
-  if (playerIndex === (room.dealerIndex + 1) % n) return 'First Turn';
-  return 'Player';
-}
-
-function TableSeatCards({ player, isMe, revealAllowed, visibleCount, cardPosition, isResultReveal = false, isWinner = false }) {
-  const totalCount = Math.max(player.cardCount || 0, player.cards?.length || 0);
-  const count = visibleCount === undefined ? totalCount : Math.min(totalCount, visibleCount);
-  if (!count) return null;
-  const backStatus = player.folded || String(player.status || '').toLowerCase().includes('drop')
-    ? 'dropped'
-    : player.sawCards
-      ? 'open'
-      : 'blind';
-
-  return (
-    <div className={`table-seat-cards floating-table-cards ${isMe ? 'my-table-cards' : 'opponent-table-cards'} ${cardPosition?.zone || ''} player-cards-${backStatus} ${isResultReveal ? 'result-reveal-cards' : ''} ${isWinner ? 'winner-reveal-cards' : ''}`} style={{ '--card-x': `${cardPosition?.x ?? 50}%`, '--card-y': `${cardPosition?.y ?? 50}%`, '--card-target-scale': cardPosition?.scale ?? 1 }}>
-      {Array.from({ length: count }).map((_, i) => {
-        const card = player.cards?.[i];
-        const hidden = !revealAllowed || player.cardsHidden || !card;
-        const rotation = 0;
-        return (
-          <div
-            key={`${i}-${hidden ? 'back' : 'face'}-${backStatus}-${card ? `${card.label}${card.suit}` : 'x'}`}
-            className={`table-card-wrap ${hidden ? 'is-card-back' : 'is-card-face'} ${backStatus === 'dropped' ? 'is-dropped-card' : ''}`}
-            style={{ '--card-rotation': `${rotation}deg` }}
-          >
-            <PlayingCard card={card} hidden={hidden} backStatus={backStatus} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function PlayerTableSeat({ player, playerIndex, relativeIndex, n, room, playerId, actions, visibleCardCount }) {
-  const pick = room.placeCut?.picks?.find((p) => p.playerId === player.id);
-  const showSeatNumbers = room.status === 'chooseSeat';
-  const canChooseSeat = room.status === 'chooseSeat' && room.placeCut?.highestPlayerId === playerId;
-  const isSeatChoice = room.status === 'chooseSeat';
-  const roleText = roleTextForPlayer(room, playerIndex, n);
-  const pos = getPerspectivePosition(relativeIndex, n);
-  const cardPosition = getCardTargetPosition(relativeIndex, n);
+function SeatPod({
+  room, player, playerIndex, relativeIndex, total, playerId, permissions, actions,
+}) {
   const isMe = player.id === playerId;
-  const isCurrentTurn = room.players[room.turnIndex]?.id === player.id;
-  const isResultReveal = ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
-  const showTableCards = room.status === 'betting' || isResultReveal;
-  const revealAllowed = isResultReveal || isMe || !player.cardsHidden;
+  const isTurn = ['betting', 'chooseOneCardMode'].includes(room.status)
+    && room.players[room.turnIndex]?.id === player.id;
+  const isDealer = playerIndex === room.dealerIndex
+    && ['betting', 'roundOver', 'cycleBreak', 'chooseOneCardMode', 'sessionEnded'].includes(room.status);
+  const isWinner = room.winnerId === player.id
+    && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
+  const canChoose = room.status === 'chooseSeat' && permissions.canChooseSeat;
+  const pos = seatPosition(relativeIndex, total);
+  const tone = playerStateTone(player);
 
-  return (
+  const content = (
     <>
-      {showTableCards && <TableSeatCards player={player} isMe={isMe} revealAllowed={revealAllowed} visibleCount={isResultReveal ? undefined : visibleCardCount} cardPosition={cardPosition} isResultReveal={isResultReveal} isWinner={player.id === room.winnerId} />}
-      <button
-        type="button"
-        disabled={!canChooseSeat}
-        onClick={() => actions.chooseSeat(playerIndex)}
-        className={`seat avatar-seat perspective-seat player-tone-${playerIndex % 8} ${isMe ? 'my-seat' : ''} ${isCurrentTurn ? 'active-player-seat' : ''} ${playerIndex === room.dealerIndex ? 'dealer' : ''} ${canChooseSeat ? 'clickable-seat' : ''} ${isSeatChoice ? 'seat-choice-seat' : ''}`}
-        style={{ left: `${pos.x}%`, top: `${pos.y}%`, '--seat-scale': pos.scale }}
-      >
-        {showSeatNumbers && <div className="seat-label">Seat {playerIndex + 1}</div>}
-        <div className="avatar" aria-hidden="true">
-          <span className="avatar-glow" />
-          <span className="avatar-initial">{(player.name || '?').trim().slice(0, 1).toUpperCase()}</span>
-        </div>
-        <b>{isSeatChoice ? `Seat ${playerIndex + 1}` : player.name}</b>
-        <small>{isSeatChoice ? (canChooseSeat ? 'Tap to choose' : 'Available') : roleText}</small>
-        {!isSeatChoice && (
-          <span className="seat-coin-chip" aria-label={`${player.coins} coins`}>
-            <i aria-hidden="true" />
-            {player.coins}
+      {room.status === 'chooseSeat' && <span className="seat-number">Seat {playerIndex + 1}</span>}
+      <span className="pod-main">
+        <span className="avatar" aria-hidden="true">{initials(player.name)}</span>
+        <span className="pod-text">
+          <span className="pod-name">
+            {room.status === 'chooseSeat' ? 'Choose here' : player.name}
+            {isMe && room.status !== 'chooseSeat' && <span className="you-tag">You</span>}
           </span>
-        )}
-        {['placeCut', 'chooseSeat'].includes(room.status) && pick?.card && <div className={`seat-pick ${isSeatChoice ? 'seat-pick-result' : ''}`}><PlayingCard card={pick.card} /></div>}
-        {['placeCut', 'chooseSeat'].includes(room.status) && pick?.hasPicked && !pick?.card && <div className="seat-pick-mini">Picked</div>}
-      </button>
+          <span className="pod-coins">
+            <span className="coin-dot" aria-hidden="true" />
+            {player.coins} coins
+          </span>
+        </span>
+        {isDealer && <span className="dealer-badge" title="Dealer" aria-label="Dealer">D</span>}
+      </span>
+      <span className={`state-pill tone-${tone}`}>
+        {isTurn ? 'Turn · ' : ''}{playerStateLabel(player)}
+      </span>
     </>
   );
+
+  const className = [
+    'seat-pod',
+    isMe ? 'is-me' : '',
+    isTurn ? 'is-turn' : '',
+    isWinner ? 'is-winner' : '',
+    player.folded ? 'is-dropped' : '',
+    player.connected === false ? 'is-away' : '',
+    canChoose ? 'is-choosable' : '',
+  ].join(' ');
+  const style = { left: `${pos.x}%`, top: `${pos.y}%` };
+
+  if (room.status === 'chooseSeat') {
+    return (
+      <button
+        type="button"
+        className={className}
+        style={style}
+        disabled={!canChoose}
+        onClick={() => actions.chooseSeat(playerIndex)}
+        aria-label={canChoose ? `Choose seat ${playerIndex + 1} and become dealer` : `Seat ${playerIndex + 1}`}
+      >
+        {content}
+      </button>
+    );
+  }
+  return <div className={className} style={style}>{content}</div>;
 }
 
-
-
-function TimedCenterPopup({ announcement, className = "one-card-popup" }) {
-  const [visibleId, setVisibleId] = useState(null);
-  useEffect(() => {
-    if (!announcement?.id) return;
-    setVisibleId(announcement.id);
-    const timer = setTimeout(() => setVisibleId(null), 2600);
-    return () => clearTimeout(timer);
-  }, [announcement?.id]);
-
-  if (!announcement || visibleId !== announcement.id) return null;
+function OpponentCards({ room, player, relativeIndex, total }) {
+  const count = Math.max(player.cardCount || 0, player.cards?.length || 0);
+  if (!count || room.status === 'placeCut' || room.status === 'chooseSeat') return null;
+  const pos = cardsPosition(relativeIndex, total);
+  const tone = playerStateTone(player);
+  const backStatus = player.folded ? 'dropped' : player.sawCards ? 'open' : 'blind';
   return (
-    <div className={className}>
-      <strong>{announcement.text}</strong>
-    </div>
-  );
-}
-
-function CashAwardAnimation({ award, players, myIndex }) {
-  const [visibleId, setVisibleId] = useState(null);
-  useEffect(() => {
-    if (!award?.id) return;
-    setVisibleId(award.id);
-    const timer = setTimeout(() => setVisibleId(null), 1600);
-    return () => clearTimeout(timer);
-  }, [award?.id]);
-
-  if (!award || visibleId !== award.id) return null;
-  const winnerIndex = players.findIndex((p) => p.id === award.winnerId);
-  const n = players.length || 1;
-  const relativeIndex = winnerIndex >= 0 ? (winnerIndex - myIndex + n) % n : 0;
-  const pos = getPerspectivePosition(relativeIndex, n);
-  const cardPosition = getCardTargetPosition(relativeIndex, n);
-  return <div className="cash-award-fly" style={{ '--cash-to-x': `${pos.x - 50}%`, '--cash-to-y': `${pos.y - 50}%` }}>💵</div>;
-}
-
-
-function cardDealCountForRoom(room) {
-  return Math.max(0, ...room.players.map((p) => p.cardCount || p.cards?.length || 0));
-}
-
-function CenterDeck({ dealKey, show, duration = 5 }) {
-  if (!show) return null;
-  return (
-    <div className="center-deck-523" aria-hidden="true" key={`deck-${dealKey}`} style={{ '--deck-duration': `${duration}s` }}>
-      {Array.from({ length: 5 }).map((_, index) => <span key={index} style={{ '--i': index }} />)}
-    </div>
-  );
-}
-
-function ShuffleDeckAnimation({ room }) {
-  const [shuffleKey, setShuffleKey] = useState(null);
-  const previousDealRef = useRef(null);
-  const dealKey = `${room.status}-${room.completedRounds}-${room.roundType}-${room.dealerIndex}-${room.players.map((p) => p.cardCount || 0).join('.')}`;
-
-  useEffect(() => {
-    if (room.status !== 'betting') return;
-    if (previousDealRef.current === dealKey) return;
-    previousDealRef.current = dealKey;
-    setShuffleKey(dealKey);
-    const timer = setTimeout(() => setShuffleKey(null), SHUFFLE_LAYER_MS);
-    return () => clearTimeout(timer);
-  }, [dealKey, room.status]);
-
-  if (!shuffleKey) return null;
-
-  return (
-    <div className="shuffle-animation-layer" aria-hidden="true">
-      {Array.from({ length: 16 }).map((_, index) => {
-        const side = index % 2 === 0 ? -1 : 1;
-        const depth = Math.floor(index / 2);
+    <div
+      className={`opponent-cards tone-${tone}`}
+      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+      aria-label={`${player.name} has ${count} card${count === 1 ? '' : 's'}`}
+    >
+      {Array.from({ length: count }).map((_, i) => {
+        const card = player.cards?.[i];
+        const hidden = player.cardsHidden || !card;
         return (
-          <span
-            key={index}
-            className="shuffle-card"
-            style={{
-              '--i': index,
-              '--fan-x': `${side * (18 + depth * 7)}px`,
-              '--fan-y': `${(depth - 4) * 3}px`,
-              '--fan-r': `${side * (10 + depth * 1.5)}deg`,
-              '--snap-r': `${side * (2 + depth * 0.4)}deg`,
-            }}
+          <PlayingCard
+            key={i}
+            card={card}
+            hidden={hidden}
+            backStatus={backStatus}
+            size="sm"
+            className="fan-card"
+            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 7}deg` }}
           />
         );
       })}
@@ -654,550 +432,675 @@ function ShuffleDeckAnimation({ room }) {
   );
 }
 
-function DealingCardsOverlay({ room, myIndex }) {
+function OwnCards({ room, me }) {
+  if (!me) return null;
+  const count = Math.max(me.cardCount || 0, me.cards?.length || 0);
+  if (!count || ['placeCut', 'chooseSeat', 'chooseOneCardMode', 'lobby'].includes(room.status)) return null;
+  const backStatus = me.folded ? 'dropped' : me.sawCards ? 'open' : 'blind';
+  return (
+    <div className="own-cards" aria-label="Your cards">
+      {Array.from({ length: count }).map((_, i) => {
+        const card = me.cards?.[i];
+        const hidden = me.cardsHidden || !card;
+        return (
+          <PlayingCard
+            key={`${i}-${hidden ? 'back' : cardText(card)}`}
+            card={card}
+            hidden={hidden}
+            backStatus={backStatus}
+            size="lg"
+            className="fan-card own-fan-card"
+            style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 5}deg`, '--fan-lift': `${Math.abs(i - (count - 1) / 2) * 5}px` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function PotCentre({ room }) {
+  if (!['betting', 'roundOver', 'cycleBreak'].includes(room.status)) return null;
+  return (
+    <div className="pot-centre" aria-label={`Pot: ${room.pot} coins`}>
+      <span className="pot-label">Pot</span>
+      <span className="pot-amount">{room.pot}</span>
+      <span className="pot-coins" aria-hidden="true">
+        {Array.from({ length: Math.min(7, Math.max(1, Math.ceil((room.pot || 0) / 4))) }).map((_, i) => (
+          <span key={i} className="pot-chip" style={{ '--chip-i': i }} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/* ------------------------- Centre panels -------------------------- */
+
+function PlaceCutPanel({ room, playerId, permissions, actions }) {
+  const picks = room.placeCut?.picks || [];
+  const myPick = picks.find((p) => p.playerId === playerId);
+  const remaining = room.placeCut?.remainingCards ?? Math.max(0, 52 - picks.length);
+  const canPick = permissions.canPickPlaceCutCard;
+  return (
+    <section className="centre-panel placecut-panel" aria-label="Place Cut">
+      <p className="eyebrow">Place Cut</p>
+      <h2 className="centre-title">
+        {myPick ? 'Your card is chosen' : 'Pick a face-down card'}
+      </h2>
+      <p className="centre-sub">
+        {myPick?.card
+          ? <>You picked <strong className="gold-text">{cardText(myPick.card)}</strong>. Waiting for the others…</>
+          : 'Highest card chooses the first seat and becomes dealer.'}
+      </p>
+      <div className="placecut-spread" role="group" aria-label="Face-down cards to pick from">
+        {Array.from({ length: remaining }).map((_, index) => (
+          <button
+            key={index}
+            type="button"
+            className="spread-card-btn"
+            disabled={!canPick}
+            onClick={() => actions.pickPlaceCutCard(index)}
+            aria-label={`Pick face-down card ${index + 1}`}
+          >
+            <PlayingCard hidden size="xs" />
+          </button>
+        ))}
+      </div>
+      <p className="placecut-progress">
+        {picks.length} of {room.players.length} picked
+        {picks.length > 0 && (
+          <> · {room.players.map((pl) => `${pl.name}${picks.some((pk) => pk.playerId === pl.id) ? ' ✓' : ''}`).join(' · ')}</>
+        )}
+      </p>
+      {permissions.canRunPlaceCut && (
+        <button type="button" className="text-button" onClick={actions.runPlaceCut}>
+          Host shortcut: auto-pick for everyone
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ChooseSeatPanel({ room, playerId, permissions }) {
+  const order = room.placeCut?.order || [];
+  const highest = order[0];
+  return (
+    <section className="centre-panel" aria-label="Place Cut result">
+      <p className="eyebrow">Place Cut result</p>
+      <h2 className="centre-title">
+        {permissions.canChooseSeat
+          ? 'You hold the highest card'
+          : `${highest?.playerName || 'The highest card'} chooses a seat`}
+      </h2>
+      <p className="centre-sub">
+        {permissions.canChooseSeat
+          ? 'Tap a seat on the table. You will become the dealer.'
+          : 'Seats are filled in card order from the chosen seat.'}
+      </p>
+      <ol className="ranked-picks">
+        {order.map((pick, index) => (
+          <li key={pick.playerId} className={index === 0 ? 'is-top' : ''}>
+            <span className="ranked-index">#{index + 1}</span>
+            <PlayingCard card={pick.card} size="sm" />
+            <span className="ranked-name">
+              {pick.playerName}
+              {pick.playerId === playerId && <span className="you-tag">You</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function OneCardPanel({ room, permissions, actions }) {
+  const chooser = room.players[room.turnIndex];
+  return (
+    <section className="centre-panel" aria-label="Single-card cycle choice">
+      <p className="eyebrow">Well Cut · Single-card cycle</p>
+      <h2 className="centre-title">
+        {permissions.canChooseOneCardMode
+          ? 'Highest card, or lowest?'
+          : `Waiting for ${chooser?.name || 'the chooser'}`}
+      </h2>
+      <p className="centre-sub">
+        {permissions.canChooseOneCardMode
+          ? 'You choose how this one-card cycle is won.'
+          : 'They are choosing whether the highest or lowest card wins.'}
+      </p>
+      {permissions.canChooseOneCardMode && (
+        <div className="onecard-choices">
+          <button type="button" className="btn btn-primary" onClick={() => actions.chooseOneCardMode('highest')}>
+            Highest Wins
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => actions.chooseOneCardMode('lowest')}>
+            Lowest Wins
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------- Announcements -------------------------- */
+
+function TimedAnnouncement({ announcement, eyebrow, className = '' }) {
+  const [visibleId, setVisibleId] = useState(null);
+  useEffect(() => {
+    if (!announcement?.id) return undefined;
+    setVisibleId(announcement.id);
+    const timer = window.setTimeout(() => setVisibleId(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [announcement?.id]);
+  if (!announcement || visibleId !== announcement.id) return null;
+  return (
+    <div className={`announcement ${className}`} role="status">
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+      <p className="announcement-text">{announcement.text}</p>
+      <GoldRule />
+    </div>
+  );
+}
+
+/* ------------------------- Motion overlays ------------------------ */
+
+function DealingOverlay({ room, myIndex }) {
   const [deal, setDeal] = useState(null);
-  const n = room.players.length || 1;
-  const cardsEach = cardDealCountForRoom(room);
+  const total = room.players.length || 1;
+  const cardsEach = Math.max(0, ...room.players.map((p) => p.cardCount || p.cards?.length || 0));
   const dealKey = `${room.status}-${room.completedRounds}-${room.roundType}-${room.dealerIndex}-${room.players.map((p) => p.cardCount || 0).join('.')}`;
 
   useEffect(() => {
-    if (room.status !== 'betting' || cardsEach <= 0) return;
+    if (room.status !== 'betting' || cardsEach <= 0) return undefined;
     const sequence = [];
     let order = 0;
     for (let round = 0; round < cardsEach; round += 1) {
-      for (let offset = 1; offset <= n; offset += 1) {
-        const playerIndex = (room.dealerIndex - offset + n) % n;
-        const relativeIndex = (playerIndex - myIndex + n) % n;
-        const cardPosition = getCardTargetPosition(relativeIndex, n);
-        const targetX = cardPosition.x - 50;
-        const targetY = cardPosition.y - 50;
-        sequence.push({
-          order,
-          x: cardPosition.x,
-          y: cardPosition.y,
-          scale: cardPosition.scale,
-          round,
-          midX: targetX * 0.42,
-          midY: targetY * 0.34 - (cardPosition.y > 55 ? 12 : 18),
-        });
+      for (let offset = 1; offset <= total; offset += 1) {
+        const playerIndex = (room.dealerIndex - offset + total) % total;
+        const relativeIndex = (playerIndex - myIndex + total) % total;
+        const pos = relativeIndex === 0 ? { x: 50, y: 78 } : cardsPosition(relativeIndex, total);
+        sequence.push({ order, dx: pos.x - 50, dy: pos.y - 50 });
         order += 1;
       }
     }
     setDeal({ id: dealKey, sequence });
-    const totalTime = DEAL_SHUFFLE_MS + sequence.length * DEAL_CARD_STEP_MS + DEAL_CARD_FLIGHT_MS + 300;
-    const timer = setTimeout(() => setDeal((current) => current?.id === dealKey ? null : current), totalTime);
-    return () => clearTimeout(timer);
+    const timer = window.setTimeout(
+      () => setDeal((current) => (current?.id === dealKey ? null : current)),
+      350 + sequence.length * 70 + 600,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dealKey]);
 
   if (!deal) return null;
   return (
-    <div className="dealing-overlay-523" aria-hidden="true">
+    <div className="dealing-overlay" aria-hidden="true">
       {deal.sequence.map((item) => (
         <span
           key={`${deal.id}-${item.order}`}
-          className="flying-deal-card-523"
+          className="flying-card"
           style={{
-            '--to-x': `${item.x - 50}%`,
-            '--to-y': `${item.y - 50}%`,
-            '--deal-mid-x': `${item.midX}%`,
-            '--deal-mid-y': `${item.midY}%`,
-            '--deal-delay': `${(DEAL_SHUFFLE_MS + item.order * DEAL_CARD_STEP_MS) / 1000}s`,
-            '--deal-scale': item.scale,
-            '--deal-rotate': `${((item.order % 5) - 2) * 5}deg`,
-            '--deal-order': item.order,
+            '--dx': item.dx,
+            '--dy': item.dy,
+            animationDelay: `${0.15 + item.order * 0.07}s`,
           }}
-        >D</span>
+        >
+          D
+        </span>
       ))}
     </div>
   );
 }
 
-function ChipFlights({ room, myIndex }) {
-  const [flights, setFlights] = useState([]);
-  const previousRef = useRef(null);
-  const n = room.players.length || 1;
-  const dealKey = `${room.status}-${room.completedRounds}-${room.roundType}-${room.dealerIndex}-${room.players.map((p) => p.cardCount || 0).join('.')}`;
+function ChipFlight({ room, myIndex }) {
+  const [flight, setFlight] = useState(null);
+  const previousRef = useRef({ pot: null, turnIndex: null });
 
   useEffect(() => {
-    const previous = previousRef.current;
-    const next = { pot: room.pot || 0, status: room.status, dealKey, coins: Object.fromEntries(room.players.map((p) => [p.id, p.coins])) };
-    const created = [];
-
-    if (room.status === 'betting' && previous?.dealKey !== dealKey && room.pot >= room.players.length && cardDealCountForRoom(room) > 0) {
-      room.players.forEach((player, playerIndex) => {
-        const relativeIndex = (playerIndex - myIndex + n) % n;
-        const pos = getPerspectivePosition(relativeIndex, n);
-  const cardPosition = getCardTargetPosition(relativeIndex, n);
-        created.push({ id: `ante-${dealKey}-${player.id}`, x: pos.x, y: pos.y, delay: Math.max(0, ((playerIndex - room.dealerIndex + n) % n)) * 0.08, label: '1' });
-      });
-    } else if (previous && room.pot > previous.pot) {
-      const changedPlayers = room.players.filter((p) => previous.coins[p.id] !== undefined && p.coins < previous.coins[p.id]);
-      const sources = changedPlayers.length ? changedPlayers : [room.players[(room.turnIndex - 1 + n) % n]].filter(Boolean);
-      sources.forEach((player, sourceIndex) => {
-        const playerIndex = room.players.findIndex((p) => p.id === player.id);
-        const relativeIndex = (playerIndex - myIndex + n) % n;
-        const pos = getPerspectivePosition(relativeIndex, n);
-  const cardPosition = getCardTargetPosition(relativeIndex, n);
-        const amount = Math.max(1, (previous.coins[player.id] || player.coins) - player.coins);
-        for (let i = 0; i < Math.min(4, amount); i += 1) {
-          created.push({ id: `bet-${Date.now()}-${player.id}-${i}`, x: pos.x, y: pos.y, delay: sourceIndex * 0.05 + i * 0.06, label: amount > 1 ? '2' : '1' });
-        }
-      });
+    const prev = previousRef.current;
+    const total = room.players.length || 1;
+    if (
+      room.status === 'betting'
+      && prev.pot !== null
+      && room.pot > prev.pot
+      && prev.turnIndex !== null
+      && room.players[prev.turnIndex]
+    ) {
+      const relativeIndex = (prev.turnIndex - myIndex + total) % total;
+      const pos = seatPosition(relativeIndex, total);
+      const id = Date.now();
+      setFlight({ id, dx: pos.x - 50, dy: pos.y - 50, amount: room.pot - prev.pot });
+      const timer = window.setTimeout(() => setFlight((f) => (f?.id === id ? null : f)), 850);
+      previousRef.current = { pot: room.pot, turnIndex: room.turnIndex };
+      return () => window.clearTimeout(timer);
     }
+    previousRef.current = { pot: room.pot, turnIndex: room.turnIndex };
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.pot, room.status, room.turnIndex]);
 
-    if (created.length) {
-      setFlights(created);
-      const timer = setTimeout(() => setFlights([]), 1500);
-      previousRef.current = next;
-      return () => clearTimeout(timer);
-    }
-    previousRef.current = next;
-  }, [room.pot, room.status, dealKey, room.players.map((p) => `${p.id}:${p.coins}`).join('|')]);
-
-  if (!flights.length) return null;
+  if (!flight) return null;
   return (
-    <div className="chip-flight-layer-523" aria-hidden="true">
-      {flights.map((chip, index) => (
-        <span
-          key={chip.id}
-          className={`flying-chip-523 chip-tone-${index % 4}`}
-          style={{
-            '--from-x': `${chip.x - 50}%`,
-            '--from-y': `${chip.y - 50}%`,
-            '--chip-delay': `${chip.delay}s`,
-          }}
-        >{chip.label}</span>
+    <span
+      className="flying-chip"
+      aria-hidden="true"
+      style={{ '--dx': flight.dx, '--dy': flight.dy }}
+    >
+      {flight.amount}
+    </span>
+  );
+}
+
+/* ------------------------- Table stage ---------------------------- */
+
+function TableStage({ room, playerId, permissions, actions }) {
+  const total = room.players.length;
+  const myIndex = Math.max(0, room.players.findIndex((p) => p.id === playerId));
+  const me = room.players[myIndex];
+  const density = total > 9 ? 'density-tiny' : total > 5 ? 'density-compact' : '';
+
+  return (
+    <section className={`table-stage ${density}`} aria-label="Danka table">
+      <div className="table-oval" aria-hidden="true">
+        <span className="table-watermark">DANKA</span>
+      </div>
+
+      {room.players.map((player, playerIndex) => {
+        const relativeIndex = (playerIndex - myIndex + total) % total;
+        if (relativeIndex === 0) return null;
+        return (
+          <OpponentCards
+            key={`cards-${player.id}`}
+            room={room}
+            player={player}
+            relativeIndex={relativeIndex}
+            total={total}
+          />
+        );
+      })}
+
+      <PotCentre room={room} />
+      {room.status === 'placeCut' && (
+        <PlaceCutPanel room={room} playerId={playerId} permissions={permissions} actions={actions} />
+      )}
+      {room.status === 'chooseSeat' && (
+        <ChooseSeatPanel room={room} playerId={playerId} permissions={permissions} />
+      )}
+      {room.status === 'chooseOneCardMode' && (
+        <OneCardPanel room={room} permissions={permissions} actions={actions} />
+      )}
+
+      <DealingOverlay room={room} myIndex={myIndex} />
+      <ChipFlight room={room} myIndex={myIndex} />
+
+      <TimedAnnouncement announcement={room.wellCutAnnouncement} eyebrow="Special sequence" className="announcement-wellcut" />
+      <TimedAnnouncement announcement={room.oneCardModeAnnouncement} eyebrow="Single-card cycle" />
+      <TimedAnnouncement announcement={room.winnerAnnouncement} eyebrow="Cycle winner" className="announcement-winner" />
+
+      <OwnCards room={room} me={me} />
+
+      {room.players.map((player, playerIndex) => (
+        <SeatPod
+          key={player.id}
+          room={room}
+          player={player}
+          playerIndex={playerIndex}
+          relativeIndex={(playerIndex - myIndex + total) % total}
+          total={total}
+          playerId={playerId}
+          permissions={permissions}
+          actions={actions}
+        />
       ))}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Info drawer: players / previous cycle / settlement / hands          */
+/* ------------------------------------------------------------------ */
+
+function PreviousCycle({ room }) {
+  const reveal = room.lastCycleReveal;
+  if (!reveal) return <p className="muted">No previous cycle yet. It will appear here after the first showdown.</p>;
+  return (
+    <section aria-label="Previous cycle result">
+      <p className="winner-line">
+        <strong>{reveal.winnerName}</strong> won with {reveal.winningHand?.name}
+      </p>
+      <ol className="result-list">
+        {reveal.players.map((player, index) => (
+          <li key={player.id} className={player.id === reveal.winnerId ? 'is-winner' : ''}>
+            <div className="result-head">
+              <span>#{index + 1} {player.name}</span>
+              <span className="muted">{player.handName}</span>
+            </div>
+            <div className="result-cards">
+              {(player.cards || []).map((card, i) => (
+                <PlayingCard key={i} card={card} size="sm" />
+              ))}
+              <span className="muted result-text">{player.orderedCardsText}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function InfoDrawer({ room, playerId, tab, setTab, onClose }) {
+  useEffect(() => {
+    if (!tab) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tab, onClose]);
+
+  if (!tab) return null;
+  const tabs = [
+    ['players', 'Players'],
+    ['result', 'Previous cycle'],
+    ...(room.settlement ? [['settlement', 'Settlement']] : []),
+    ['hands', 'Hands'],
+  ];
+  return (
+    <div className="drawer-root">
+      <button type="button" className="drawer-backdrop" aria-label="Close panel" onClick={onClose} />
+      <aside className="drawer" aria-label="Game information">
+        <div className="drawer-head">
+          <div className="drawer-tabs" role="tablist" aria-label="Information sections">
+            {tabs.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className={tab === key ? 'is-active' : ''}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="drawer-close" onClick={onClose} aria-label="Close panel">×</button>
+        </div>
+        <div className="drawer-body">
+          {tab === 'players' && (
+            <>
+              <h3 className="drawer-heading">At the table</h3>
+              <PlayerList room={room} playerId={playerId} />
+              <p className="muted drawer-note">
+                {statusLabel(room.status)} · {roundLabel(room.roundType, room.oneCardMode)} ·
+                {' '}Cycle {room.completedRounds}/{room.cycleTarget || '—'} · Pot {room.pot} coins
+              </p>
+            </>
+          )}
+          {tab === 'result' && <PreviousCycle room={room} />}
+          {tab === 'settlement' && <SettlementPanel room={room} />}
+          {tab === 'hands' && <HandRanking />}
+        </div>
+      </aside>
     </div>
   );
 }
 
-function SeatTable({ room, playerId, actions, cutPercent, setCutPercent, oneCardMode, setOneCardMode }) {
-  if (!['placeCut', 'chooseSeat', 'chooseOneCardMode', 'betting', 'roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status)) return null;
-  const n = room.players.length;
+/* ------------------------------------------------------------------ */
+/* Banner copy                                                         */
+/* ------------------------------------------------------------------ */
+
+function bannerText(room, playerId, permissions) {
+  const me = room.players.find((p) => p.id === playerId);
+  const current = room.players[room.turnIndex];
+  const highest = room.placeCut?.order?.[0];
   const dealer = room.players[room.dealerIndex];
-  const permissions = getPermissions(room, playerId);
-  const myIndex = Math.max(0, room.players.findIndex((p) => p.id === playerId));
-  const dealtCardVisibility = useDealtCardVisibility(room, myIndex);
-  const perspectivePlayers = room.players.map((player, playerIndex) => ({
-    player,
-    playerIndex,
-    relativeIndex: (playerIndex - myIndex + n) % n,
-  }));
-  const dealKey = `${room.status}-${room.completedRounds}-${room.roundType}-${room.dealerIndex}-${room.players.map((p) => p.cardCount || 0).join('.')}`;
-  const cardsEach = cardDealCountForRoom(room);
-  const showCenterDeck = room.status === 'betting' && cardsEach > 0;
-  const totalDealCards = n * cardsEach;
-  const deckDuration = Math.max(3.6, (DEAL_SHUFFLE_MS + totalDealCards * DEAL_CARD_STEP_MS + 900) / 1000);
 
+  switch (room.status) {
+    case 'lobby':
+      return permissions.isAdmin
+        ? 'Share the room code, then start when everyone is in.'
+        : 'You are in. Waiting for the host to start.';
+    case 'placeCut':
+      if (permissions.canPickPlaceCutCard) return 'Your pick: choose one face-down card.';
+      return me && room.placeCut?.picks?.some((p) => p.playerId === playerId)
+        ? 'Card picked. Waiting for the other players.'
+        : 'Waiting for players to pick their Place Cut cards.';
+    case 'chooseSeat':
+      return permissions.canChooseSeat
+        ? 'You picked the highest card — choose your seat and deal.'
+        : `Waiting for ${highest?.playerName || 'the highest card holder'} to choose a seat.`;
+    case 'chooseOneCardMode':
+      return permissions.canChooseOneCardMode
+        ? 'Single-card cycle: you choose Highest or Lowest.'
+        : `Waiting for ${current?.name || "the dealer's left"} to choose Highest or Lowest.`;
+    case 'betting': {
+      const single = room.roundType === 'one'
+        ? ` ${room.oneCardMode === 'lowest' ? 'Lowest' : 'Highest'} card wins.`
+        : '';
+      if (current?.id === playerId) {
+        if (permissions.canCut) return `Your turn: Cut is required — stay blind while the others open.${single}`;
+        if (permissions.canSeeCards && permissions.canBlindBet) return `Your turn: See Cards, or Blind Bet.${single}`;
+        if (permissions.canOpenBet && permissions.canSide) return `Your turn: Open Bet, Ask Side, or Drop.${single}`;
+        if (permissions.canOpenBet && permissions.canShow) return `Your turn: Open Bet, Show, or Drop.${single}`;
+        if (permissions.canOpenBet) return `Your turn: Open Bet, or Drop.${single}`;
+        return `Your turn.${single}`;
+      }
+      if (me?.folded) return `You dropped this cycle. Waiting for ${current?.name || 'the next player'}.${single}`;
+      return `Waiting for ${current?.name || 'the current player'} to act.${single}`;
+    }
+    case 'roundOver':
+      return permissions.canStartNextRound
+        ? 'You won the cycle. Deal the next one when you are ready.'
+        : `Cycle complete. Waiting for ${dealer?.name || 'the dealer'} to deal the next cycle.`;
+    case 'cycleBreak':
+      return 'Round break. Request a fresh Place Cut, continue, or leave with settlement.';
+    case 'sessionEnded':
+      return 'Session ended. Final settlement is below.';
+    default:
+      return room.lastActionMessage || '';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Session ended                                                       */
+/* ------------------------------------------------------------------ */
+
+function SessionEnded({ room, actions, onShowResult }) {
   return (
-    <section className="seat-table-panel table-half-panel perspective-table-panel">
-      <div className="between row wrap table-header-mini perspective-header">
-        <div>
-          <h2>Danka Table</h2>
-          <p className="muted">Dealer: <b>{dealer?.name || '-'}</b></p>
-        </div>
-        <p className="muted">{n}-player table • your perspective</p>
+    <section className="session-ended">
+      <p className="eyebrow">Session ended</p>
+      <h2 className="lobby-title">Final settlement</h2>
+      <GoldRule />
+      <div className="session-ended-body">
+        {room.settlement
+          ? <SettlementPanel room={room} heading="Who pays whom" />
+          : <p className="muted">No settlement was generated for this session.</p>}
       </div>
-
-      <TableActionBanner room={room} playerId={playerId} permissions={permissions} />
-
-      <div className={`seats polygon-seats big-table-stage perspective-stage ${room.status === 'placeCut' ? 'placecut-focus-mode' : ''} ${room.status === 'chooseSeat' ? 'seat-choice-mode' : ''}`} style={{ '--player-count': n }}>
-        <div className="table-center polygon-table real-table perspective-felt-table">
-          <CenterDeck dealKey={dealKey} show={showCenterDeck} duration={deckDuration} />
-        </div>
-        {['betting', 'roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status) && <PotOnTable pot={room.pot} />}
-        <div className="table-popup-layer" aria-live="polite">
-          <TimedCenterPopup announcement={room.oneCardModeAnnouncement} />
-          <TimedCenterPopup announcement={room.wellCutAnnouncement} className="one-card-popup well-cut-popup" />
-          <TimedCenterPopup announcement={room.winnerAnnouncement} className="one-card-popup winner-pop-popup" />
-        </div>
-        <ShuffleDeckAnimation room={room} />
-        <DealingCardsOverlay room={room} myIndex={myIndex} />
-        <ChipFlights room={room} myIndex={myIndex} />
-        <CashAwardAnimation award={room.cashAward} players={room.players} myIndex={myIndex} />
-
-        <PlaceCutDeck room={room} playerId={playerId} actions={actions} />
-        <PlaceCutRanking room={room} playerId={playerId} actions={actions} />
-
-        {perspectivePlayers.map(({ player, playerIndex, relativeIndex }) => (
-          <PlayerTableSeat
-            key={player.id}
-            player={player}
-            playerIndex={playerIndex}
-            relativeIndex={relativeIndex}
-            n={n}
-            room={room}
-            playerId={playerId}
-            actions={actions}
-            visibleCardCount={dealtCardVisibility[player.id]}
-          />
-        ))}
-
-        <div className="table-action-dock">
-          <ActionButtons
-            room={room}
-            playerId={playerId}
-            actions={actions}
-            cutPercent={cutPercent}
-            setCutPercent={setCutPercent}
-            oneCardMode={oneCardMode}
-            setOneCardMode={setOneCardMode}
-            showCutPanel={false}
-          />
-        </div>
+      <div className="session-ended-actions">
+        {room.lastCycleReveal && (
+          <button type="button" className="btn btn-ghost" onClick={onShowResult}>
+            Previous cycle
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" onClick={actions.startNewGame}>
+          Start New Game
+        </button>
       </div>
     </section>
   );
 }
 
-
-function isConnectionOnlyUpdate(message = '') {
-  return /reconnected to the game|disconnected/i.test(message);
-}
-
-function formatRoleLabel(role = 'player') {
-  return String(role)
-    .split('-')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-function MobileInfoDrawers({ room, playerId, canManageRoom, onRemovePlayer }) {
-  const [openPanel, setOpenPanel] = useState(null);
-  const reveal = room.lastCycleReveal;
-  const latestGameUpdate = isConnectionOnlyUpdate(room.lastActionMessage) ? '' : room.lastActionMessage;
-  const activePlayer = room.players[room.turnIndex];
-  const close = () => {
-    triggerHaptic('tap');
-    setOpenPanel(null);
-  };
-  function togglePanel(panel) {
-    triggerHaptic(openPanel === panel ? 'tap' : 'drawer');
-    setOpenPanel(openPanel === panel ? null : panel);
-  }
-  function handleMobileRemove(player) {
-    if (!canManageRoom || player.id === playerId || !onRemovePlayer) return;
-    const confirmed = window.confirm(`Remove ${player.name} from this room? If they are active in the current cycle, their hand will be counted as dropped.`);
-    if (confirmed) {
-      triggerHaptic('danger');
-      onRemovePlayer(player.id);
-    }
-  }
-
-  return (
-    <div className={`mobile-drawer-system ${openPanel ? `drawer-open open-${openPanel}` : ''}`} aria-label="Mobile game panels">
-      <button type="button" className="mobile-edge-tab mobile-left-tab" onClick={() => togglePanel('left')} aria-label="Open previous result panel">‹</button>
-      <button type="button" className="mobile-edge-tab mobile-right-tab" onClick={() => togglePanel('right')} aria-label="Open players panel">›</button>
-
-      {openPanel && <button type="button" className="mobile-drawer-backdrop" onClick={close} aria-label="Close mobile panel" />}
-
-      <aside className={`mobile-slide-panel left-panel ${openPanel === 'left' ? 'is-open' : ''}`}>
-        <div className="mobile-panel-head">
-          <h2>Previous Result</h2>
-          <button type="button" onClick={close}>×</button>
-        </div>
-        {!reveal && <p className="muted">No previous cycle result yet.</p>}
-        {reveal && (
-          <div className="mobile-result-list">
-            <section className="mobile-result-summary-card">
-              <span>Winner</span>
-              <i aria-hidden="true">-</i>
-              <b>{reveal.winnerName}</b>
-              <i aria-hidden="true">-</i>
-              <small>{reveal.winningHand?.name || 'Winning hand'}</small>
-            </section>
-            {reveal.players.map((player, index) => (
-              <div key={player.id} className={`mobile-result-card ${player.id === reveal.winnerId ? 'winner-result' : ''}`}>
-                <div className="mobile-result-rank">#{index + 1}</div>
-                <div className="mobile-result-body">
-                  <div className="mobile-result-title">
-                    <b>{player.name}</b>
-                  </div>
-                  <p className="muted mobile-result-ordered">{player.orderedCardsText}</p>
-                  <span className="mobile-result-hand-pill">{player.handName}</span>
-                </div>
-                <div className="cards compact-picks mini-result-cards">
-                  {(player.cards || []).map((card, cardIndex) => <PlayingCard key={cardIndex} card={card} hidden={false} />)}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </aside>
-
-      <aside className={`mobile-slide-panel right-panel ${openPanel === 'right' ? 'is-open' : ''}`}>
-        <div className="mobile-panel-head">
-          <h2>Players</h2>
-          <button type="button" onClick={close}>×</button>
-        </div>
-        <section className="mobile-table-brief" aria-label="Current table status">
-          <span>{room.status}</span>
-          <b>{activePlayer ? `${activePlayer.name}'s turn` : 'Waiting'}</b>
-          <small>Pot {room.pot || 0} / Cycle {room.completedRounds || 0}/{room.cycleTarget || '-'}</small>
-        </section>
-        {latestGameUpdate && (
-          <section className="mobile-game-log-card" aria-label="Latest game update">
-            <b>Latest Update</b>
-            <p>{latestGameUpdate}</p>
-          </section>
-        )}
-        <div className="mobile-player-list">
-          {room.players.map((player, index) => (
-            <div key={player.id} className={`mobile-player-card player-tone-${index % 8} ${index === room.turnIndex ? 'turn' : ''} ${player.id === room.winnerId ? 'winner-result' : ''}`}>
-              <div className="mobile-player-avatar" aria-hidden="true">{player.name?.charAt(0)?.toUpperCase() || 'P'}</div>
-              <div className="mobile-player-main">
-                <div className="mobile-player-title">
-                  <b>{player.name}</b>
-                  <span className="mobile-role-pill">{formatRoleLabel(player.role)}</span>
-                </div>
-                <div className="mobile-player-meta">
-                  <span><b>{player.coins}</b> coins</span>
-                  <span>{player.status || 'waiting'}</span>
-                  <span>{player.cardCount || player.cards?.length || 0} cards</span>
-                  <span>{player.sawCards ? 'Open' : 'Blind'}</span>
-                </div>
-              </div>
-              {canManageRoom && player.id !== playerId && (
-                <button type="button" className="mobile-emergency-remove-button" onClick={() => handleMobileRemove(player)}>
-                  Remove
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-        <SettlementPanel room={room} />
-      </aside>
-    </div>
-  );
-}
-
-function MobilePortraitNotice() {
-  return (
-    <div className="mobile-portrait-notice">
-      <div>
-        <strong>Rotate your phone</strong>
-        <p>Danka mobile is designed for landscape mode. Turn your phone sideways to play.</p>
-      </div>
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ */
+/* App                                                                 */
+/* ------------------------------------------------------------------ */
 
 export default function App() {
-  const [entryMode, setEntryMode] = useState('choose');
-  const [createName, setCreateName] = useState('Nutan');
-  const [joinName, setJoinName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
-  const [startingCoins, setStartingCoins] = useState(0);
-  const [cyclesPerRound, setCyclesPerRound] = useState(20);
-  const [cutPercent, setCutPercent] = useState(50);
-  const [oneCardMode, setOneCardMode] = useState('highest');
-  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const danka = useDankaRoom();
-  const { connected, room, roomCode, playerId, error, isRestoringSession, syncStatus, createRoom, joinRoom } = danka;
-  useDankaSoundEffects(room);
-  useDankaHapticEvents(room);
+  const { connected, room, roomCode, playerId, error } = danka;
 
-  function resetEntry() {
-    setEntryMode('choose');
-    setJoinCode('');
+  const [entryMode, setEntryMode] = useState('choose');
+  const [name, setName] = useState(() => {
+    try { return window.localStorage.getItem('danka.playerName') || ''; } catch { return ''; }
+  });
+  const [startingCoins, setStartingCoins] = useState(100);
+  const [cyclesPerRound, setCyclesPerRound] = useState(20);
+  const [joinCode, setJoinCode] = useState('');
+  const [soundOn, setSoundOn] = useState(() => {
+    try { return window.localStorage.getItem('danka.sound') !== 'off'; } catch { return true; }
+  });
+  const [drawerTab, setDrawerTab] = useState(null);
+  const [rotateHintDismissed, setRotateHintDismissed] = useState(false);
+
+  useDankaSound(room, soundOn);
+
+  function toggleSound() {
+    setSoundOn((current) => {
+      const next = !current;
+      try { window.localStorage.setItem('danka.sound', next ? 'on' : 'off'); } catch { /* private mode */ }
+      return next;
+    });
   }
 
-
-  if (!room && isRestoringSession) {
-    return (
-      <main className="page reconnect-page">
-        <section className="reconnect-card">
-          <div className="reconnect-loader" aria-hidden="true" />
-          <h1>Reconnecting to your Danka table...</h1>
-          <p>Hold on. We are restoring your room and player seat.</p>
-          <small>{connected ? 'Backend connected' : 'Connecting to backend...'}</small>
-        </section>
-      </main>
-    );
+  function rememberName() {
+    try { window.localStorage.setItem('danka.playerName', name.trim()); } catch { /* private mode */ }
   }
 
   if (!room) {
     return (
-      <main className="page home entry-home">
-        <section className="hero entry-hero phase-one-entry-hero">
-          <div className="entry-brand-lockup">
-            <span className="entry-kicker">Private Multiplayer Card Table</span>
-            <h1>DANKA</h1>
-            <p>Host a room, share the code, and play a live Danka table with friends.</p>
-          </div>
-          <div className="entry-table-preview" aria-hidden="true">
-            <div className="entry-preview-felt">
-              <span className="entry-preview-card card-one">A</span>
-              <span className="entry-preview-card card-two">K</span>
-              <span className="entry-preview-chip chip-one" />
-              <span className="entry-preview-chip chip-two" />
-              <span className="entry-preview-chip chip-three" />
-            </div>
-          </div>
-          <p className={`entry-connection-pill ${connected ? 'is-online' : 'is-offline'}`}>
-            <span />
-            {connected ? 'Backend connected' : 'Backend not connected'}
-          </p>
-        </section>
-
-        {entryMode === 'choose' && (
-          <section className="panel entry-choice-panel phase-one-choice-panel">
-            <div className="entry-panel-heading">
-              <span>Start Playing</span>
-              <h2>Choose your seat at the table</h2>
-              <p className="muted entry-muted">Create a new room as admin, or join an existing room with a code.</p>
-            </div>
-            <div className="entry-choice-grid">
-              <button className="entry-card-button entry-primary-choice" onClick={() => setEntryMode('create')}>
-                <b className="entry-choice-icon">+</b>
-                <span>Create Room</span>
-                <small>Start a fresh table, choose the coin setup, and become the admin.</small>
-              </button>
-              <button className="entry-card-button secondary-choice" onClick={() => setEntryMode('join')}>
-                <b className="entry-choice-icon">#</b>
-                <span>Join Room</span>
-                <small>Enter the room code shared by your friend and jump into the game.</small>
-              </button>
-            </div>
-            {error && <p className="error">{error}</p>}
-          </section>
-        )}
-
-        {entryMode === 'create' && (
-          <section className="panel form entry-form-panel phase-one-form-panel">
-            <div className="entry-form-head">
-              <button className="back-link" onClick={resetEntry}>Back</button>
-              <span className="entry-form-kicker">New Table</span>
-              <h2>Create Room</h2>
-              <p className="muted">Enter your name, starting coins, and how many cycles should make one round.</p>
-            </div>
-            <label>Your Name</label>
-            <input value={createName} onChange={(e) => setCreateName(e.target.value)} placeholder="Enter your name" />
-            <label>Coins Per Person</label>
-            <input type="number" min="0" value={startingCoins} onChange={(e) => setStartingCoins(e.target.value === '' ? '' : Number(e.target.value))} />
-            <label>Cycles Per Round</label>
-            <input type="number" min="1" max="50" value={cyclesPerRound} onChange={(e) => setCyclesPerRound(Number(e.target.value))} />
-            <p className="muted tiny-help">After this many completed cycles, players can request Place Cut, continue with the same players, or leave at the round break.</p>
-            <button onClick={() => createRoom({ playerName: createName, startingCoins: startingCoins === '' ? undefined : startingCoins, cyclesPerRound })}>Create Room</button>
-            {error && <p className="error">{error}</p>}
-          </section>
-        )}
-
-        {entryMode === 'join' && (
-          <section className="panel form entry-form-panel phase-one-form-panel">
-            <div className="entry-form-head">
-              <button className="back-link" onClick={resetEntry}>Back</button>
-              <span className="entry-form-kicker">Existing Table</span>
-              <h2>Join Room</h2>
-              <p className="muted">Enter your name and the room code shared by the room admin.</p>
-            </div>
-            <label>Your Name</label>
-            <input value={joinName} onChange={(e) => setJoinName(e.target.value)} placeholder="Enter your name" />
-            <label>Room Code</label>
-            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Enter room code" />
-            <button onClick={() => joinRoom({ roomCode: joinCode, playerName: joinName })}>Join Room</button>
-            {error && <p className="error">{error}</p>}
-          </section>
-        )}
-      </main>
+      <HomeScreen
+        connected={connected}
+        error={error}
+        soundOn={soundOn}
+        onToggleSound={toggleSound}
+        entryMode={entryMode}
+        setEntryMode={setEntryMode}
+        name={name}
+        setName={setName}
+        startingCoins={startingCoins}
+        setStartingCoins={setStartingCoins}
+        cyclesPerRound={cyclesPerRound}
+        setCyclesPerRound={setCyclesPerRound}
+        joinCode={joinCode}
+        setJoinCode={setJoinCode}
+        onCreate={() => { rememberName(); danka.createRoom({ playerName: name.trim(), startingCoins, cyclesPerRound }); }}
+        onJoin={() => { rememberName(); danka.joinRoom({ roomCode: joinCode.trim(), playerName: name.trim() }); }}
+      />
     );
   }
 
   const me = room.players.find((p) => p.id === playerId);
   const permissions = getPermissions(room, playerId);
-  const showPlayerHomeButton = !!room && !permissions.canEndSession;
-  const showRoomCodeBadge = room.status === 'lobby';
-  const canManageRoom = playerId === room.adminPlayerId || playerId === room.coAdminPlayerId || me?.role === 'admin' || me?.role === 'co-admin';
+  const atTable = !['lobby', 'sessionEnded'].includes(room.status);
 
-  function confirmLeaveToHome() {
-    setLeaveConfirmOpen(false);
-    danka.leaveRoomToHome();
-    setEntryMode('choose');
+  function confirmEndSession() {
+    if (window.confirm('End the session for everyone and generate the final settlement?')) {
+      danka.endSession();
+    }
   }
 
+  const actions = {
+    ...danka,
+    leaveGameAtCycleBreak: () => {
+      if (window.confirm('Leave at this round break? Your settlement will be generated.')) {
+        danka.leaveGameAtCycleBreak();
+      }
+    },
+  };
+
   return (
-    <main className={`page game-page ${showRoomCodeBadge ? 'room-code-visible' : 'room-code-hidden'}`}>
-      <header className="topbar compact-topbar">
-        <div>
-          <h1>Danka Table</h1>
-          <p>{room.status} • {roundLabel(room.roundType, room.oneCardMode)} • Cycles completed {room.completedRounds}/{room.cycleTarget || '-'}</p>
-          <p className="you-line">You are playing as: <strong>{me?.name}</strong> ({me?.role})</p>
+    <main className="room-shell">
+      <header className="topbar">
+        <div className="topbar-brand">
+          <span className="topbar-wordmark">DANKA</span>
+          <ConnectionStatus connected={connected} />
         </div>
-        <div className={`top-right-controls ${showRoomCodeBadge ? 'has-room-code' : 'no-room-code'}`}>
-          {showRoomCodeBadge && <RoomCodeBadge code={roomCode} />}
-          {showPlayerHomeButton && (
-            <button
-              type="button"
-              className="home-circle-button"
-              title="Leave game and go home"
-              aria-label="Leave game and go home"
-              onClick={() => setLeaveConfirmOpen(true)}
-            >
-              🏠
+        <div className="topbar-centre" aria-label="Game progress">
+          <span>{statusLabel(room.status)}</span>
+          <span className="topbar-sep" aria-hidden="true">·</span>
+          <span>{roundLabel(room.roundType, room.oneCardMode)}</span>
+          <span className="topbar-sep" aria-hidden="true">·</span>
+          <span>Cycle {room.completedRounds}/{room.cycleTarget || '—'}</span>
+          {room.specialQueue?.length > 0 && (
+            <>
+              <span className="topbar-sep" aria-hidden="true">·</span>
+              <span className="gold-text">Well Cut sequence</span>
+            </>
+          )}
+        </div>
+        <div className="topbar-actions">
+          <span className="room-code-chip" aria-label={`Room code ${roomCode}`}>
+            Room <strong>{roomCode}</strong>
+          </span>
+          <CopyCodeButton code={roomCode} />
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => setDrawerTab('players')}>
+            Players
+          </button>
+          {room.lastCycleReveal && (
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setDrawerTab('result')}>
+              Result
             </button>
           )}
-          {permissions.canStartGame && <button onClick={danka.startGame}>Start Game</button>}
-          {room.status === 'sessionEnded' && <button onClick={danka.startNewGame}>Start New Game</button>}
-          {permissions.canEndSession && <button className="danger" onClick={danka.endSession}>End Session</button>}
+          <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
+          {permissions.canEndSession && (
+            <button type="button" className="btn btn-danger btn-small" onClick={confirmEndSession}>
+              End Session
+            </button>
+          )}
         </div>
       </header>
 
-      {error && <p className="error">{error}</p>}
-      {syncStatus && <p className="sync-toast">{syncStatus}</p>}
-      <p className="notice compact-notice">{room.lastActionMessage}</p>
-      <MobilePortraitNotice />
-      <MobileInfoDrawers room={room} playerId={playerId} canManageRoom={canManageRoom} onRemovePlayer={danka.emergencyRemovePlayer} />
-      {leaveConfirmOpen && (
-        <div className="leave-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title">
-          <section className="leave-confirm-card">
-            <h2 id="leave-confirm-title">Leave current game?</h2>
-            <p>You are about to leave this table and return to the home screen. You will be removed from the current room.</p>
-            <div className="leave-confirm-actions">
-              <button type="button" className="secondary" onClick={() => setLeaveConfirmOpen(false)}>No, stay</button>
-              <button type="button" className="danger" onClick={confirmLeaveToHome}>Yes, leave</button>
-            </div>
-          </section>
+      <div className="banner" role="status">
+        <p className="banner-main">{bannerText(room, playerId, permissions)}</p>
+        {room.sideReveal?.message && room.status === 'betting' && (
+          <p className="banner-sub">{room.sideReveal.message}</p>
+        )}
+      </div>
+
+      {error && (
+        <div className="error-toast" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={() => danka.setError('')} aria-label="Dismiss error">×</button>
         </div>
       )}
 
-      <section className="game-split game-split-38">
-        <div className="table-half">
-          <SeatTable room={room} playerId={playerId} actions={danka} cutPercent={cutPercent} setCutPercent={setCutPercent} oneCardMode={oneCardMode} setOneCardMode={setOneCardMode} />
-        </div>
+      {room.status === 'lobby' && (
+        <LobbyScreen
+          room={room}
+          roomCode={roomCode}
+          playerId={playerId}
+          permissions={permissions}
+          actions={actions}
+        />
+      )}
 
-        <div className="control-half">
-          <CycleResultPanel room={room} />
-          <section className="action-panel status-panel-54">
-            <div className="control-head">
-              <div>
-                <h2>Game Status</h2>
-                <p className="muted">Main action buttons now appear beside your seat area.</p>
-              </div>
-              <div className="mini-pot">{room.status}</div>
-            </div>
-            <p className="hint waiting-text">Watch the table banner and use the buttons near your seat when it is your turn.</p>
-            {room.status === 'sessionEnded' && <button onClick={danka.startNewGame}>Start New Game</button>}
-          </section>
+      {atTable && (
+        <>
+          {!rotateHintDismissed && (
+            <p className="rotate-hint">
+              <span>Tip: the table is widest in landscape.</span>
+              <button type="button" onClick={() => setRotateHintDismissed(true)} aria-label="Dismiss landscape tip">×</button>
+            </p>
+          )}
+          <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} />
+          <div className="dock-area">
+            <ActionDock room={room} playerId={playerId} actions={actions} />
+            <p className="last-action">
+              {me ? <>You are <strong>{me.name}</strong>{permissions.isAdmin ? ' · Host' : ''}. </> : null}
+              {room.lastActionMessage}
+            </p>
+          </div>
+        </>
+      )}
 
-          <section className="players-panel">
-            <h2>Players</h2>
-            <div className="player-list-grid">
-              {room.players.map((player, index) => (
-                <PlayerSeat
-                  key={player.id}
-                  player={player}
-                  isTurn={index === room.turnIndex}
-                  isWinner={player.id === room.winnerId}
-                  canRemove={canManageRoom && player.id !== playerId}
-                  onRemove={danka.emergencyRemovePlayer}
-                />
-              ))}
-            </div>
-            <SettlementPanel room={room} />
-</section>
-        </div>
-      </section>
+      {room.status === 'sessionEnded' && (
+        <SessionEnded room={room} actions={actions} onShowResult={() => setDrawerTab('result')} />
+      )}
+
+      <InfoDrawer
+        room={room}
+        playerId={playerId}
+        tab={drawerTab}
+        setTab={setDrawerTab}
+        onClose={() => setDrawerTab(null)}
+      />
     </main>
   );
 }
