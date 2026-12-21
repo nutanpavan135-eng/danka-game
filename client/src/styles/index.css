@@ -1,8 +1,9 @@
-/* Danka 6.0 — Minimal Luxury design system.
+/* Danka 6.1 — Minimal Luxury design system (mobile polish).
    Near-black, calm, thin gold hairlines, ivory cards and text.
    One clean stylesheet; no prototype patch layers. */
 
 :root {
+  color-scheme: dark;
   --bg: #0a0908;
   --bg-soft: #100e0b;
   --panel: rgba(243, 234, 216, 0.035);
@@ -27,7 +28,7 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { min-height: 100%; }
+html, body, #root { min-height: 100%; background: #0a0908; }
 
 body {
   margin: 0;
@@ -274,16 +275,17 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 /* ---------------- Playing cards ---------------- */
 
 .playing-card {
+  container-type: inline-size;
   position: relative;
   flex: 0 0 auto;
   aspect-ratio: 5 / 7;
   border-radius: 9% / 6.5%;
   user-select: none;
 }
-.card-xs { width: clamp(24px, 3.4vw, 38px); }
-.card-sm { width: clamp(30px, 4vw, 44px); }
-.card-md { width: 56px; }
-.card-lg { width: clamp(66px, 9vw, 94px); }
+.card-xs { width: clamp(26px, 3.6vw, 40px); }
+.card-sm { width: clamp(34px, 4.4vw, 48px); }
+.card-md { width: 60px; }
+.card-lg { width: clamp(70px, 9.5vw, 98px); }
 
 .card-face {
   background: linear-gradient(155deg, #fbf5e6 0%, #f3ead8 58%, #e9dcbf 100%);
@@ -295,32 +297,30 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 }
 .card-face.is-red { color: var(--card-red); }
 .card-face.is-black { color: var(--card-black); }
-.card-corner {
-  position: absolute;
+.card-face { display: grid; place-items: center; }
+.card-big-rank {
   display: grid;
   justify-items: center;
-  line-height: 1.02;
+  align-content: center;
   font-family: var(--serif);
+  line-height: 0.92;
+  padding: 6% 4%;
 }
-.card-corner strong { font-size: clamp(13px, 1.9vw, 20px); font-weight: 700; }
-.card-corner span { font-size: clamp(10px, 1.4vw, 15px); }
-.corner-top { top: 7%; left: 9%; }
-.corner-bottom { bottom: 7%; right: 9%; transform: rotate(180deg); }
-.card-centre-suit {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-family: var(--serif);
-  font-size: clamp(26px, 4.6vw, 52px);
+.card-big-rank strong {
+  font-size: 56cqi;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+.card-face.is-ten .card-big-rank strong {
+  font-size: 45cqi;
+  letter-spacing: -0.05em;
+}
+.card-big-rank span {
+  font-size: 35cqi;
   line-height: 1;
+  margin-top: 5cqi;
 }
-.card-sm .card-corner strong { font-size: 12px; }
-.card-sm .card-corner span { font-size: 9px; }
-.card-sm .card-centre-suit { font-size: 24px; }
-.card-xs .card-corner strong { font-size: 10px; }
-.card-xs .card-corner span { font-size: 8px; }
-.card-xs .card-centre-suit { font-size: 18px; }
 
 .card-back {
   background:
@@ -409,7 +409,7 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   justify-content: center;
   margin: 20px 0 6px;
 }
-.hero-card { margin: 0 -14px; }
+.hero-card { margin: 0 -8px; }
 .hero-card-0 { transform: rotate(-9deg) translateY(10px); }
 .hero-card-1 { transform: translateY(-4px); z-index: 1; }
 .hero-card-2 { transform: rotate(9deg) translateY(10px); }
@@ -719,11 +719,11 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 }
 .table-watermark {
   font-family: var(--serif);
-  font-size: clamp(30px, 6vw, 64px);
+  font-size: clamp(26px, 5vw, 52px);
   font-weight: 600;
   letter-spacing: 0.42em;
   text-indent: 0.42em;
-  color: rgba(201, 164, 92, 0.09);
+  color: rgba(201, 164, 92, 0.055);
 }
 
 /* Seat pods */
@@ -848,25 +848,25 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   display: flex;
   justify-content: center;
 }
-.opponent-cards .fan-card { margin: 0 -9px; }
+.opponent-cards .fan-card { margin: 0 -5px; }
 .own-cards {
   position: absolute;
   z-index: 4;
   left: 50%;
-  bottom: 13%;
+  bottom: clamp(98px, 16%, 132px);
   transform: translateX(-50%);
   display: flex;
   justify-content: center;
 }
-.own-fan-card { margin: 0 -13px; transition: transform 220ms ease; }
-.own-cards:hover .own-fan-card { margin: 0 -6px; }
+.own-fan-card { margin: 0 -7px; transition: margin 220ms ease, transform 220ms ease; }
+.own-cards:hover .own-fan-card { margin: 0 -3px; }
 
 /* Pot */
 .pot-centre {
   position: absolute;
   z-index: 2;
   left: 50%;
-  top: 47%;
+  top: 45%;
   transform: translate(-50%, -50%);
   display: grid;
   justify-items: center;
@@ -918,9 +918,11 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
   text-align: center;
+  pointer-events: none;
   scrollbar-width: thin;
   scrollbar-color: var(--gold-deep) transparent;
 }
+.centre-panel button, .centre-panel a { pointer-events: auto; }
 .centre-title {
   margin: 8px 0 0;
   font-family: var(--serif);
@@ -1063,7 +1065,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 
 /* Action dock */
-.dock-area { flex: 0 0 auto; padding: 8px 0 2px; }
+.dock-area { flex: 0 0 auto; position: relative; z-index: 12; padding: 8px 0 max(2px, env(safe-area-inset-bottom)); }
 .action-dock {
   display: flex;
   justify-content: center;
@@ -1286,60 +1288,98 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
     line-height: 1;
     padding: 2px 6px;
   }
-  .own-cards { bottom: 14%; }
-  .card-lg { width: clamp(58px, 17vw, 78px); }
+  .own-cards { bottom: 104px; }
+  .card-lg { width: clamp(56px, 16vw, 72px); }
+  .pot-centre { top: 43%; }
 }
 
-/* Mobile landscape: the primary table layout. Everything fits one screen. */
+/* Mobile landscape: the primary table layout. Everything fits one screen
+   with clear vertical zones: opponent pod / opponent cards / pot /
+   own cards / own pod / dock, none covering another. */
 @media (orientation: landscape) and (max-height: 540px) {
-  .room-shell { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
-  .topbar { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; flex-wrap: nowrap; }
-  .topbar-wordmark { font-size: 19px; }
-  .topbar-actions { flex-wrap: nowrap; }
-  .topbar-actions .btn-small, .pill-toggle { padding: 6px 10px; font-size: 10px; }
-  .room-code-chip { padding: 6px 10px; }
-  .banner { padding-top: 5px; }
-  .banner-main { font-size: 17px; }
+  .room-shell { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .topbar { padding-top: max(5px, env(safe-area-inset-top)); padding-bottom: 5px; flex-wrap: nowrap; gap: 10px; }
+  .topbar-brand { gap: 10px; }
+  .topbar-wordmark { font-size: 18px; }
+  .connection { font-size: 10px; }
+  .topbar-actions { flex-wrap: nowrap; gap: 6px; }
+  .topbar-actions .btn-small, .pill-toggle { padding: 5px 9px; font-size: 9.5px; }
+  .room-code-chip { padding: 5px 9px; font-size: 10px; }
+  .room-code-chip strong { font-size: 14px; }
+  .banner { padding-top: 4px; }
+  .banner-main { font-size: 16px; }
   .banner-sub { display: none; }
   .table-stage { margin-top: 2px; }
-  .seat-pod { width: clamp(104px, 17vw, 138px); padding: 6px 9px; gap: 4px; border-radius: 13px; }
+  .table-oval { inset: 2.5% 5%; }
+  .table-watermark { display: none; }
+  /* Compact horizontal pods: name/coins left, status pill right. */
+  .seat-pod {
+    width: clamp(132px, 19vw, 168px);
+    padding: 6px 10px;
+    gap: 2px 8px;
+    border-radius: 13px;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .seat-number { grid-column: 1 / -1; }
+  .pod-main { gap: 8px; }
   .pod-main .avatar { width: 27px; height: 27px; font-size: 11px; }
   .pod-name { font-size: 12px; }
   .pod-coins { font-size: 10.5px; }
-  .state-pill { font-size: 9px; padding: 2px 7px; }
+  .state-pill { font-size: 9px; padding: 2px 7px; justify-self: end; }
   .dealer-badge { width: 18px; height: 18px; font-size: 11px; }
-  .card-lg { width: clamp(50px, 8.5vh, 62px); }
-  .card-sm { width: clamp(24px, 6.5vh, 34px); }
-  .card-xs { width: clamp(19px, 5.4vh, 27px); }
-  .own-cards { bottom: 15%; }
-  .own-fan-card { margin: 0 -10px; }
-  .opponent-cards .fan-card { margin: 0 -7px; }
-  .pot-amount { font-size: 38px; }
-  .pot-chip { width: 13px; height: 13px; }
-  .centre-panel { width: min(620px, 70%); padding: 12px 18px; top: 48%; }
-  .centre-title { font-size: 25px; }
-  .centre-sub { font-size: 12.5px; margin-top: 4px; }
-  .placecut-spread { gap: 3px; margin-top: 10px; }
-  .ranked-picks { margin-top: 10px; gap: 8px; }
-  .ranked-picks li { padding: 8px 10px; }
-  .dock-area { padding-top: 4px; }
-  .dock-btn { min-width: 96px; padding: 9px 13px; font-size: 11px; }
-  .last-action { margin-top: 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .announcement { padding: 16px 22px 2px; }
-  .announcement-text { font-size: 30px; }
-  .lobby-code { font-size: 54px; }
-  .home-hero { padding-top: 18px; }
-  .wordmark { font-size: clamp(48px, 11vh, 76px); }
-  .hero-cards .card-lg { width: clamp(46px, 10vh, 64px); }
+  .density-compact .seat-pod, .density-tiny .seat-pod { width: clamp(118px, 17vw, 148px); }
+  .card-lg { width: clamp(46px, 13vh, 54px); }
+  .card-sm { width: clamp(29px, 8.4vh, 36px); }
+  .card-xs { width: clamp(20px, 6vh, 27px); }
+  .own-cards { bottom: 56px; }
+  .own-fan-card { margin: 0 -5px; }
+  .opponent-cards .fan-card { margin: 0 -4px; }
+  /* Pot as one calm horizontal line in the clear centre. */
+  .pot-centre {
+    top: 45%;
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+  }
+  .pot-label { font-size: 9px; }
+  .pot-amount { font-size: 31px; }
+  .pot-coins { margin-top: 0; align-self: center; }
+  .pot-chip { width: 12px; height: 12px; margin: 0 -3px; }
+  .centre-panel { width: min(600px, 66%); max-height: 78%; padding: 12px 18px; top: 50%; }
+  .centre-panel-compact { max-height: 66%; padding: 10px 16px; }
+  .centre-title { font-size: 24px; margin-top: 4px; }
+  .centre-sub { font-size: 12px; margin-top: 4px; line-height: 1.45; }
+  .placecut-spread { gap: 3px; margin-top: 10px; max-width: 470px; }
+  .placecut-progress { margin-top: 6px; font-size: 11.5px; }
+  .ranked-picks { margin-top: 9px; gap: 8px; }
+  .ranked-picks li { padding: 7px 10px; gap: 4px; }
+  .onecard-choices { margin-top: 12px; }
+  .dock-area { padding-top: 3px; }
+  .dock-btn { min-width: 94px; padding: 8px 12px; font-size: 11px; }
+  .last-action { margin-top: 3px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .announcement { padding: 14px 22px 2px; top: 44%; }
+  .announcement-text { font-size: 29px; }
+  .lobby { padding-top: 12px; }
+  .lobby-code { font-size: 50px; margin: 8px 0 10px; }
+  .lobby-title { font-size: 27px; }
+  .home-hero { padding-top: 14px; }
+  .wordmark { font-size: clamp(46px, 11vh, 72px); }
+  .hero-cards { margin-top: 12px; }
+  .hero-cards .card-lg { width: clamp(44px, 10vh, 60px); }
+  .home-panel { margin-top: 16px; padding: 18px 22px; }
+  .drawer-body { padding: 16px 18px; }
+  .result-list li { padding: 11px 13px; }
 }
 
 /* Very small landscape heights: keep the dock and pods clear of each other. */
 @media (orientation: landscape) and (max-height: 400px) {
   .banner { display: none; }
   .last-action { display: none; }
-  .seat-pod { width: clamp(94px, 16vw, 122px); }
+  .seat-pod { width: clamp(122px, 18vw, 150px); }
   .pod-main .avatar { display: none; }
-  .own-cards { bottom: 17%; }
+  .own-cards { bottom: 52px; }
+  .card-lg { width: clamp(43px, 12.5vh, 50px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
