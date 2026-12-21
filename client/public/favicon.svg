@@ -1,7 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0a0908"/>
-  <circle cx="256" cy="256" r="202" fill="none" stroke="#c9a45c" stroke-width="5"/>
-  <circle cx="256" cy="256" r="188" fill="none" stroke="#c9a45c" stroke-opacity="0.45" stroke-width="2.5"/>
-  <text x="256" y="330" text-anchor="middle" font-family="Cormorant Garamond, Playfair Display, Georgia, 'Times New Roman', serif" font-size="235" font-weight="600" fill="#e6c87a">D</text>
-  <path d="M256 384 l11 11 -11 11 -11 -11 Z" fill="none" stroke="#c9a45c" stroke-width="3"/>
+  <rect width="512" height="512" rx="115" fill="#0a0908"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#c9a45c" stroke-opacity="0.55" stroke-width="3"/>
+  <circle cx="256" cy="256" r="208" fill="none" stroke="#c9a45c" stroke-opacity="0.28" stroke-width="1.5"/>
+  <g font-family="Georgia, 'Times New Roman', serif" text-anchor="middle">
+    <g transform="rotate(-16 256 410)">
+      <rect x="86" y="168" width="170" height="240" rx="16" fill="#e9dcbf" stroke="#9a7a3c" stroke-width="2.5"/>
+      <rect x="96" y="178" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
+      <text x="147" y="322" font-size="104" fill="#211d18">&#9824;</text>
+    </g>
+    <g transform="rotate(16 256 410)">
+      <rect x="256" y="168" width="170" height="240" rx="16" fill="#e9dcbf" stroke="#9a7a3c" stroke-width="2.5"/>
+      <rect x="266" y="178" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
+      <text x="365" y="322" font-size="104" fill="#211d18">&#9830;</text>
+    </g>
+    <rect x="171" y="132" width="170" height="240" rx="16" fill="#fbf5e6" stroke="#9a7a3c" stroke-width="2.5"/>
+    <rect x="181" y="142" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
+    <text x="256" y="292" font-size="104" fill="#9e2b25">&#9829;</text>
+  </g>
+  <path d="M256 434 l9 9 -9 9 -9 -9 Z" fill="none" stroke="#c9a45c" stroke-width="2"/>
 </svg>
