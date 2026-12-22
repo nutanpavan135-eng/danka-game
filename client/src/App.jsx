@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDankaRoom } from './hooks/useDankaRoom';
-import { useDankaSound, playDankaSound } from './hooks/useDankaSound';
+import { useDankaSound, playDankaSound, useDankaMusic } from './hooks/useDankaSound';
 import PlayingCard from './components/PlayingCard';
 import ActionDock from './components/ActionDock';
 import SettlementPanel from './components/SettlementPanel';
@@ -51,6 +51,26 @@ function SoundToggle({ soundOn, onToggle }) {
             <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
           </>
         )}
+      </svg>
+    </button>
+  );
+}
+
+function MusicToggle({ musicOn, onToggle }) {
+  return (
+    <button
+      type="button"
+      className={`pill-toggle icon-toggle${musicOn ? '' : ' is-off'}`}
+      onClick={onToggle}
+      aria-pressed={musicOn}
+      aria-label={musicOn ? 'Music on. Turn music off' : 'Music off. Turn music on'}
+      title={musicOn ? 'Music on' : 'Music off'}
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d="M9 18.2V6.1c0-.5.3-.9.8-1l8-1.8c.6-.1 1.2.3 1.2 1v11.3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="6.4" cy="18.2" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-14 6.4 18.2)" />
+        <ellipse cx="16.4" cy="15.6" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-14 16.4 15.6)" />
+        {!musicOn && <path d="M4 4l16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
       </svg>
     </button>
   );
@@ -188,7 +208,7 @@ const HERO_CARDS = [
 ];
 
 function HomeScreen({
-  connected, latencyMs, error, soundOn, onToggleSound,
+  connected, latencyMs, error, soundOn, onToggleSound, musicOn, onToggleMusic,
   entryMode, setEntryMode, name, setName,
   startingCoins, setStartingCoins, cyclesPerRound, setCyclesPerRound,
   joinCode, setJoinCode, onCreate, onJoin, installPrompt, onInstall,
@@ -205,7 +225,10 @@ function HomeScreen({
     <main className="home">
       <div className="home-topbar">
         <ConnectionStatus connected={connected} latencyMs={latencyMs} />
-        <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
+        <span className="topbar-toggles">
+          <MusicToggle musicOn={musicOn} onToggle={onToggleMusic} />
+          <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
+        </span>
       </div>
 
       <section className="home-hero">
@@ -336,7 +359,7 @@ function HomeScreen({
 /* Lobby                                                               */
 /* ------------------------------------------------------------------ */
 
-function PlayerList({ room, playerId }) {
+function PlayerList({ room, playerId, compact = false }) {
   return (
     <ul className="player-list">
       {room.players.map((player, index) => (
@@ -346,14 +369,18 @@ function PlayerList({ room, playerId }) {
             <span className="player-list-name-text">{player.name}</span>
             {player.id === playerId && <span className="you-suffix">· You</span>}
           </span>
-          <span className="player-list-meta">
-            {player.id === room.adminPlayerId
-              ? 'Host'
-              : index === room.dealerIndex && room.status !== 'lobby'
-                ? 'Dealer'
-                : playerStateLabel(player)}
-            {' · '}{player.coins} coins
-          </span>
+          {compact ? (
+            player.id === room.adminPlayerId && <span className="player-list-meta">Host</span>
+          ) : (
+            <span className="player-list-meta">
+              {player.id === room.adminPlayerId
+                ? 'Host'
+                : index === room.dealerIndex && room.status !== 'lobby'
+                  ? 'Dealer'
+                  : playerStateLabel(player)}
+              {' · '}{player.coins} coins
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -365,50 +392,35 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
   const [starting, setStarting] = useState(false);
   return (
     <section className="lobby">
-      <p className="eyebrow">The table is forming</p>
-      <h2 className="lobby-title">Share this code with your friends</h2>
       <div className="lobby-code" aria-label={`Room code ${roomCode}`}>{roomCode}</div>
       <div className="lobby-share-row">
         <CopyCodeButton code={roomCode} large />
         <ShareInviteButton code={roomCode} />
       </div>
-      <GoldRule />
-      <div className="lobby-grid">
-        <div className="lobby-players">
-          <h3 className="drawer-heading">Players · {room.players.length}</h3>
-          <PlayerList room={room} playerId={playerId} />
-          {!enoughPlayers && <p className="muted">Waiting for at least one more player to join…</p>}
-        </div>
-        <div className="lobby-settings">
-          <h3 className="drawer-heading">This table</h3>
-          <dl className="settings-list">
-            <div><dt>Coins per person</dt><dd>{room.startingCoins}</dd></div>
-            <div><dt>Cycles per round</dt><dd>{room.cyclesPerRound}</dd></div>
-            <div><dt>First step</dt><dd>Place Cut decides seats &amp; dealer</dd></div>
-          </dl>
-          {permissions.isAdmin ? (
-            <>
-              <button
-                type="button"
-                className="btn btn-primary btn-wide"
-                disabled={!enoughPlayers || starting}
-                aria-busy={starting || undefined}
-                onClick={() => {
-                  if (starting) return;
-                  setStarting(true);
-                  window.setTimeout(() => setStarting(false), 6000);
-                  actions.startGame();
-                }}
-              >
-                {starting ? 'Starting…' : 'Start Game'}
-              </button>
-              {!enoughPlayers && <p className="field-hint">Start unlocks when a friend joins.</p>}
-            </>
-          ) : (
-            <p className="muted lobby-waiting">Waiting for the host to start the game…</p>
-          )}
-        </div>
+      <p className="lobby-settings-line">
+        {room.startingCoins} coins · {room.cyclesPerRound} cycles
+      </p>
+      <div className="lobby-players">
+        <PlayerList room={room} playerId={playerId} compact />
       </div>
+      {permissions.isAdmin ? (
+        <button
+          type="button"
+          className="btn btn-primary btn-wide lobby-start"
+          disabled={!enoughPlayers || starting}
+          aria-busy={starting || undefined}
+          onClick={() => {
+            if (starting) return;
+            setStarting(true);
+            window.setTimeout(() => setStarting(false), 6000);
+            actions.startGame();
+          }}
+        >
+          {starting ? 'Starting…' : enoughPlayers ? 'Start Game' : 'Waiting for players…'}
+        </button>
+      ) : (
+        <p className="muted lobby-waiting">Waiting for the host…</p>
+      )}
       <MakerCredit className="maker-credit-lobby" />
     </section>
   );
@@ -1189,8 +1201,10 @@ function InfoDrawer({ room, playerId, tab, setTab, onClose, canEndSession, onEnd
 /* ------------------------------------------------------------------ */
 
 /**
- * Next-cycle pause (Nutan): small tables move fast, bigger tables
- * get a beat longer to read everyone's revealed cards.
+ * Minimum viewing time after a cycle ends before the Deal button
+ * unlocks (Nutan): small tables move fast, bigger tables get a beat
+ * longer to read everyone's revealed cards. Dealing itself is
+ * always the dealer's tap — never automatic (7.1).
  */
 function nextCycleDelayMs(room) {
   return room.players.length > 3 ? 3000 : 2000;
@@ -1204,9 +1218,7 @@ function bannerText(room, playerId, permissions) {
 
   switch (room.status) {
     case 'lobby':
-      return permissions.isAdmin
-        ? 'Share the room code, then start when everyone is in.'
-        : 'You are in. Waiting for the host to start.';
+      return ''; // the lobby speaks for itself: code, share, players, start
     case 'placeCut':
       if (permissions.canPickPlaceCutCard) return 'Your pick: choose one face-down card.';
       return me && room.placeCut?.picks?.some((p) => p.playerId === playerId)
@@ -1237,24 +1249,20 @@ function bannerText(room, playerId, permissions) {
     }
     case 'roundOver': {
       // Winner announcement lives in the top banner (Nutan) so every
-      // player's revealed cards stay fully visible on the table.
-      const secs = nextCycleDelayMs(room) / 1000;
+      // player's revealed cards stay fully visible. No countdown:
+      // the dealer deals when ready (7.1, no auto-deal).
       const winner = room.players.find((p) => p.id === room.winnerId);
       const handName = room.lastCycleReveal?.winningHand?.name;
       if (winner && handName) {
         return winner.id === playerId
-          ? `You won with ${handName} — next cycle in ${secs} seconds.`
-          : `${winner.name} won with ${handName} — next cycle in ${secs} seconds.`;
+          ? `You won with ${handName}.`
+          : `${winner.name} won with ${handName}.`;
       }
-      if (room.winnerAnnouncement?.text) {
-        return `${room.winnerAnnouncement.text} — next cycle in ${secs} seconds.`;
-      }
-      return permissions.canStartNextRound
-        ? `You won the cycle. Dealing the next one in ${secs} seconds…`
-        : `Cycle complete. ${dealer?.name || 'The dealer'} deals the next cycle in ${secs} seconds.`;
+      if (room.winnerAnnouncement?.text) return room.winnerAnnouncement.text;
+      return permissions.canStartNextRound ? 'You won the cycle.' : 'Cycle complete.';
     }
     case 'cycleBreak':
-      return 'Round break. Request a fresh Place Cut, continue, or leave with settlement.';
+      return 'Round break.';
     case 'sessionEnded':
       return 'Session ended. Final settlement is below.';
     default:
@@ -1315,10 +1323,14 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(() => {
     try { return window.localStorage.getItem('danka.sound') !== 'off'; } catch { return true; }
   });
+  const [musicOn, setMusicOn] = useState(() => {
+    try { return window.localStorage.getItem('danka.music') !== 'off'; } catch { return true; }
+  });
   const [drawerTab, setDrawerTab] = useState(null);
   const portrait = usePortrait();
 
   useDankaSound(room, soundOn, playerId);
+  useDankaMusic(musicOn);
 
   // Capture the install prompt; only offered on home when the browser
   // supports it and Danka is not already running as an installed app.
@@ -1362,30 +1374,22 @@ export default function App() {
     wasMyTurnRef.current = isMyTurn;
   }, [room, playerId]);
 
-  // Next cycle deals automatically after a pause — 2 seconds at
-  // tables of 3 or fewer, 3 seconds above that (dealer's client
-  // triggers it; the Deal Next Cycle button still deals
-  // immediately). Once per completed cycle.
-  const autoDealKeyRef = useRef(null);
-  useEffect(() => {
-    if (!room || room.status !== 'roundOver') return undefined;
-    const dealerIsMe = room.players[room.dealerIndex]?.id === playerId;
-    if (!dealerIsMe) return undefined;
-    const key = `${room.completedRounds}-${room.winnerId}`;
-    if (autoDealKeyRef.current === key) return undefined;
-    const timer = window.setTimeout(() => {
-      autoDealKeyRef.current = key;
-      danka.startNextRound();
-    }, nextCycleDelayMs(room));
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, playerId]);
+  // 7.1: no auto-deal. After the viewing pause the dealer taps
+  // Deal Next Cycle when ready (see ActionDock countdown/pulse).
 
   function toggleSound() {
     setSoundOn((current) => {
       const next = !current;
       try { window.localStorage.setItem('danka.sound', next ? 'on' : 'off'); } catch { /* private mode */ }
       if (next) playDankaSound('click', { force: true });
+      return next;
+    });
+  }
+
+  function toggleMusic() {
+    setMusicOn((current) => {
+      const next = !current;
+      try { window.localStorage.setItem('danka.music', next ? 'on' : 'off'); } catch { /* private mode */ }
       return next;
     });
   }
@@ -1400,7 +1404,10 @@ export default function App() {
       <main className="home rejoin-screen">
         <div className="home-topbar">
           <ConnectionStatus connected={connected} latencyMs={danka.latencyMs} />
-          <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
+          <span className="topbar-toggles">
+            <MusicToggle musicOn={musicOn} onToggle={toggleMusic} />
+            <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
+          </span>
         </div>
         <section className="home-hero">
           <p className="eyebrow">A private card room</p>
@@ -1428,6 +1435,8 @@ export default function App() {
         error={error}
         soundOn={soundOn}
         onToggleSound={toggleSound}
+        musicOn={musicOn}
+        onToggleMusic={toggleMusic}
         entryMode={entryMode}
         setEntryMode={setEntryMode}
         name={name}
@@ -1499,16 +1508,19 @@ export default function App() {
               Result
             </button>
           )}
+          <MusicToggle musicOn={musicOn} onToggle={toggleMusic} />
           <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
         </div>
       </header>
 
+      {bannerText(room, playerId, permissions) && (
       <div className="banner" role="status">
         <p className={`banner-main${room.status === 'roundOver' ? ' is-winner-banner' : ''}`}>{bannerText(room, playerId, permissions)}</p>
         {room.sideReveal?.message && room.status === 'betting' && (
           <p className="banner-sub">{room.sideReveal.message}</p>
         )}
       </div>
+      )}
 
       {room.cycleTarget > 0 && atTable && (
         <div
@@ -1545,9 +1557,11 @@ export default function App() {
           <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} portrait={portrait} />
           <div className="dock-area">
             {room.lastActionMessage && (
-              <p className="last-action" title={room.lastActionMessage}>{room.lastActionMessage}</p>
+              <p className="last-action" title={room.lastActionMessage.replace('deals automatically', 'deals when ready')}>
+                {room.lastActionMessage.replace('deals automatically', 'deals when ready')}
+              </p>
             )}
-            <ActionDock room={room} playerId={playerId} actions={actions} />
+            <ActionDock room={room} playerId={playerId} actions={actions} viewingDelayMs={nextCycleDelayMs(room)} />
           </div>
         </>
       )}
