@@ -1,6 +1,6 @@
-/* Danka 6.3 — Minimal Luxury design system (landscape edition).
-   Near-black, calm, thin gold hairlines, ivory cards and text.
-   One clean stylesheet; no prototype patch layers. */
+/* Danka 7.0 — Casino Ready. Minimal luxury: near-black, thin gold
+   hairlines, ivory cards. Portrait-first table + polished landscape.
+   State colours: blind/unseen = black & silver, open/seen = black & gold. */
 
 :root {
   color-scheme: dark;
@@ -16,6 +16,10 @@
   --gold-deep: #9a7a3c;
   --hairline: rgba(201, 164, 92, 0.32);
   --hairline-soft: rgba(201, 164, 92, 0.16);
+  --silver: #c7ccd4;
+  --silver-bright: #e8ecf1;
+  --silver-deep: #8b929e;
+  --silver-hairline: rgba(199, 204, 212, 0.42);
   --rose: #d69a8c;
   --rose-deep: #a96a5c;
   --card-red: #9e2b25;
@@ -45,6 +49,12 @@ body {
 ::selection { background: rgba(201, 164, 92, 0.35); color: #fff8e7; }
 
 button, input { font: inherit; color: inherit; }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.table-stage { -webkit-tap-highlight-color: transparent; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.42; }
 
@@ -111,7 +121,7 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   border-color: var(--gold);
   background: rgba(201, 164, 92, 0.07);
 }
-.btn:active:not(:disabled) { transform: translateY(0); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
 .btn-primary {
   background: linear-gradient(180deg, #dcb96f, #b98f45);
   border-color: rgba(230, 200, 122, 0.65);
@@ -375,6 +385,43 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
     linear-gradient(160deg, #1a1611, #100e0b 70%);
   border: 1px solid var(--hairline);
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
+  transition: border-color 320ms ease;
+}
+/* Blind / unseen: black & silver */
+.back-blind {
+  background:
+    repeating-linear-gradient(45deg, rgba(199, 204, 212, 0.08) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(199, 204, 212, 0.08) 0 1px, transparent 1px 7px),
+    linear-gradient(160deg, #17181c, #0e0f12 70%);
+  border-color: var(--silver-hairline);
+}
+.back-blind .card-back-frame { border-color: rgba(199, 204, 212, 0.4); }
+.back-blind .card-back-monogram { color: var(--silver); }
+/* Open / seen: black & gold, richer */
+.back-open {
+  background:
+    repeating-linear-gradient(45deg, rgba(230, 200, 122, 0.1) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(230, 200, 122, 0.1) 0 1px, transparent 1px 7px),
+    radial-gradient(circle at 50% 42%, rgba(201, 164, 92, 0.16), transparent 62%),
+    linear-gradient(160deg, #1d1710, #120e09 70%);
+  border-color: rgba(230, 200, 122, 0.75);
+}
+.back-open .card-back-frame { border-color: rgba(230, 200, 122, 0.62); }
+.back-open .card-back-monogram { color: var(--gold-bright); }
+/* Face-up edge tells the same story */
+.card-tone-blind {
+  border-color: rgba(139, 146, 158, 0.85);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 252, 244, 0.75),
+    inset 0 0 0 4px rgba(139, 146, 158, 0.5),
+    0 14px 28px rgba(0, 0, 0, 0.45);
+}
+.card-tone-open {
+  border-color: rgba(201, 164, 92, 0.9);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 252, 244, 0.8),
+    inset 0 0 0 4px rgba(201, 164, 92, 0.55),
+    0 14px 28px rgba(0, 0, 0, 0.45);
 }
 .card-back-frame {
   position: absolute;
@@ -392,9 +439,6 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   line-height: 1;
 }
 .card-sm .card-back-monogram, .card-xs .card-back-monogram { font-size: 13px; }
-.back-open { border-color: rgba(243, 234, 216, 0.5); }
-.back-open .card-back-frame { border-color: rgba(243, 234, 216, 0.42); }
-.back-open .card-back-monogram { color: var(--ivory); }
 .back-cut .card-back-frame { border-style: dashed; border-color: var(--gold); }
 .back-dropped { opacity: 0.5; filter: grayscale(0.7); }
 .back-dropped .card-back-monogram { color: var(--muted); }
@@ -744,8 +788,9 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   border-radius: 50%;
   border: 1px solid var(--hairline);
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(201, 164, 92, 0.07), transparent 58%),
-    radial-gradient(ellipse at center, #171310 0%, #100e0b 68%, #0c0a08 100%);
+    radial-gradient(ellipse at 50% 40%, rgba(201, 164, 92, 0.08), transparent 56%),
+    repeating-radial-gradient(ellipse at center, rgba(243, 234, 216, 0.012) 0 2px, transparent 2px 5px),
+    radial-gradient(ellipse at center, #1a1510 0%, #120f0c 62%, #0a0806 100%);
   box-shadow:
     inset 0 0 0 10px rgba(10, 9, 8, 0.55),
     inset 0 0 0 11px var(--hairline-soft),
@@ -798,10 +843,21 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 .seat-pod.is-dropped { opacity: 0.62; }
 .seat-pod.is-away { opacity: 0.55; }
-.seat-pod.is-choosable { cursor: pointer; animation: seat-invite 1.8s ease-in-out infinite; }
+.seat-pod.is-choosable { cursor: pointer; }
 .seat-pod.is-choosable:hover { border-color: var(--gold-bright); }
+.seat-pod.is-choosable::after, .seat-pod.is-me.is-turn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 19px;
+  border: 1.5px solid rgba(230, 200, 122, 0.8);
+  box-shadow: 0 0 26px rgba(201, 164, 92, 0.4);
+  opacity: 0.2;
+  pointer-events: none;
+  animation: seat-invite 1.8s ease-in-out infinite;
+}
 @keyframes seat-invite {
-  50% { box-shadow: 0 0 0 1px rgba(201, 164, 92, 0.3), 0 0 30px rgba(201, 164, 92, 0.22); }
+  50% { opacity: 0.95; }
 }
 .seat-number {
   flex: 1 1 100%;
@@ -812,7 +868,9 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   color: var(--gold);
 }
 .pod-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
-.avatar-wrap { position: relative; flex: 0 0 auto; display: grid; }
+/* Right padding reserves room for the dealer badge so it never
+   covers the avatar initials. */
+.avatar-wrap { position: relative; flex: 0 0 auto; display: grid; padding-right: 11px; }
 .pod-main .avatar { width: 36px; height: 36px; font-size: 14px; }
 .pod-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .pod-name {
@@ -846,8 +904,8 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 .dealer-badge {
   position: absolute;
-  top: -6px;
-  right: -7px;
+  top: -7px;
+  right: -2px;
   z-index: 1;
   width: 19px;
   height: 19px;
@@ -874,15 +932,12 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   color: var(--muted);
   white-space: nowrap;
 }
-.state-pill.tone-blind { color: var(--gold-bright); border-color: var(--hairline); }
-.state-pill.tone-open { color: var(--ivory); border-color: rgba(243, 234, 216, 0.4); }
+.state-pill.tone-blind { color: var(--silver-bright); border-color: var(--silver-hairline); background: rgba(199, 204, 212, 0.07); }
+.state-pill.tone-open { color: var(--gold-bright); border-color: rgba(230, 200, 122, 0.55); background: rgba(201, 164, 92, 0.08); }
 .state-pill.tone-cut { color: #1a1408; background: linear-gradient(180deg, #dcb96f, #b98f45); border-color: transparent; }
 .state-pill.tone-dropped, .state-pill.tone-away { color: var(--rose); border-color: rgba(214, 154, 140, 0.35); }
 .state-pill.tone-winner { color: #1a1408; background: linear-gradient(180deg, #e8c97e, #c49a4e); border-color: transparent; }
-.seat-pod.is-me.is-turn { animation: turn-pulse 1.9s ease-in-out infinite; }
-@keyframes turn-pulse {
-  50% { box-shadow: 0 0 0 1px rgba(230, 200, 122, 0.55), 0 0 46px rgba(201, 164, 92, 0.34), 0 16px 36px rgba(0, 0, 0, 0.5); }
-}
+/* Own-turn pod pulse is the opacity ring above (7.0 perf). */
 
 .density-compact .seat-pod { max-width: 228px; padding: 8px 10px; }
 .density-compact .pod-main .avatar { width: 30px; height: 30px; font-size: 12px; }
@@ -903,12 +958,18 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   justify-content: center;
 }
 .opponent-cards .fan-card { margin: 0 -5px; }
-.own-cards {
+.own-zone {
   position: absolute;
   z-index: 4;
   left: 50%;
-  bottom: clamp(108px, 17%, 140px);
+  bottom: clamp(80px, 12%, 108px);
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.own-cards {
+  position: relative;
   display: flex;
   justify-content: center;
 }
@@ -939,20 +1000,29 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 }
 .own-cards:hover .own-fan-card { margin: 0 -3px; }
 
-/* Turn player's cards glow and gently pulse — readable across the table. */
+/* Turn player's cards glow and gently pulse — readable across the
+   table. The pulse animates opacity only (7.0 perf): the glow itself
+   is a static shadow on a pseudo-element ring. */
 .is-turn-cards .playing-card {
   border-color: var(--gold-bright);
   box-shadow: 0 0 0 1.5px rgba(230, 200, 122, 0.85), 0 0 22px rgba(201, 164, 92, 0.65), 0 12px 24px rgba(0, 0, 0, 0.45);
-  animation: turn-card-glow 1.35s ease-in-out infinite;
 }
 .own-cards.is-turn-cards .playing-card {
   box-shadow: 0 0 0 2px rgba(230, 200, 122, 0.95), 0 0 30px rgba(201, 164, 92, 0.8), 0 14px 28px rgba(0, 0, 0, 0.45);
 }
+.is-turn-cards .playing-card::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 12% / 9%;
+  border: 2px solid rgba(255, 226, 160, 0.95);
+  box-shadow: 0 0 26px rgba(230, 200, 122, 0.85);
+  opacity: 0.25;
+  pointer-events: none;
+  animation: turn-card-glow 1.35s ease-in-out infinite;
+}
 @keyframes turn-card-glow {
-  50% {
-    box-shadow: 0 0 0 2.5px rgba(255, 226, 160, 1), 0 0 38px rgba(230, 200, 122, 0.95), 0 12px 24px rgba(0, 0, 0, 0.45);
-    filter: brightness(1.14);
-  }
+  50% { opacity: 1; }
 }
 
 /* Cards land with a soft settle, staggered per card. */
@@ -960,7 +1030,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   animation: card-land 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
   animation-delay: calc(var(--deal-i, 0) * 90ms);
 }
-.is-turn-cards .fan-card { animation: card-land 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both, turn-card-glow 1.35s ease-in-out calc(var(--deal-i, 0) * 90ms) infinite; }
+.is-turn-cards .fan-card { animation: card-land 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both; }
 @keyframes card-land {
   from { opacity: 0; translate: 0 -16px; scale: 0.86; }
   to { opacity: 1; translate: 0 0; scale: 1; }
@@ -1118,9 +1188,10 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   padding: 26px 30px 8px;
   border: 1px solid var(--hairline);
   border-radius: 20px;
-  background: rgba(12, 10, 8, 0.88);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
+  /* Near-opaque with a dimmed table behind: announcement text must
+     never compete with cards/pot ghosting through the panel. */
+  background: rgba(10, 8, 6, 0.97);
+  box-shadow: 0 0 0 100vmax rgba(4, 3, 2, 0.45), var(--shadow);
   text-align: center;
   pointer-events: none;
   animation: announcement-in 420ms ease both;
@@ -1227,9 +1298,10 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Wrap to two lines; never truncate the story of the last action. */
+  white-space: normal;
+  overflow-wrap: break-word;
+  padding: 0 14px;
 }
 
 /* ---------------- Drawer, results, settlement, hands ---------------- */
@@ -1390,59 +1462,6 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .dock-btn { min-width: 0; flex: 1 1 30%; padding: 12px 10px; }
 }
 
-/* Landscape only: portrait phones get an elegant rotate prompt.
-   Desktop narrow windows (fine pointer) are never blocked. */
-.rotate-screen { display: none; }
-@media (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
-  .rotate-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 32px 24px;
-    text-align: center;
-    background:
-      radial-gradient(700px 500px at 50% 18%, rgba(201, 164, 92, 0.1), transparent 62%),
-      var(--bg);
-  }
-  .rotate-wordmark {
-    margin: 6px 0 0;
-    font-family: var(--serif);
-    font-size: 54px;
-    font-weight: 600;
-    letter-spacing: 0.3em;
-    text-indent: 0.3em;
-    line-height: 1;
-    color: var(--ivory);
-  }
-  .rotate-cards { margin: 26px 0 10px; }
-  .rotate-cards .card-lg { width: 64px; }
-  .rotate-title {
-    margin: 18px 0 0;
-    font-family: var(--serif);
-    font-size: 32px;
-    font-weight: 600;
-    color: var(--gold-bright);
-  }
-  .rotate-sub { margin: 8px 0 0; font-size: 14.5px; line-height: 1.65; color: var(--muted); }
-  .rotate-phone {
-    margin-top: 24px;
-    color: var(--gold);
-    display: grid;
-    place-items: center;
-    animation: rotate-nudge 2.2s ease-in-out infinite;
-  }
-  @keyframes rotate-nudge {
-    0%, 55%, 100% { transform: rotate(0deg); }
-    75%, 90% { transform: rotate(90deg); }
-  }
-  .rotate-screen .maker-credit { margin-top: 30px; }
-}
-
 /* Mobile landscape: the primary table layout. Everything fits one screen
    with clear vertical zones: opponent pod / opponent cards / pot /
    own cards / own pod / dock, none covering another. */
@@ -1480,13 +1499,13 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .density-tiny .seat-pod { max-width: 186px; }
   .seat-pod.zone-left, .seat-pod.zone-right { max-width: 220px; }
   .density-compact .seat-pod.zone-left, .density-compact .seat-pod.zone-right { max-width: 190px; }
-  .density-compact .opponent-cards .card-sm { width: 26px; }
-  .density-tiny .opponent-cards .card-sm { width: 22px; }
+  .density-compact .opponent-cards .card-sm { width: 23px; }
+  .density-tiny .opponent-cards .card-sm { width: 20px; }
   .card-lg { width: clamp(45px, 12.5vh, 52px); }
   .card-sm { width: clamp(26px, 7.6vh, 32px); }
   .card-xs { width: clamp(20px, 6vh, 27px); }
-  .own-cards { bottom: 58px; }
-  .own-fan-card { margin: 0 -5px; }
+  .own-zone { bottom: 52px; gap: 4px; }
+      .own-fan-card { margin: 0 -5px; }
   .opponent-cards .fan-card { margin: 0 -4px; }
   /* Pot as one calm horizontal line in the clear centre. */
   .pot-centre {
@@ -1586,7 +1605,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   .last-action { font-size: 10.5px; min-height: 14px; margin-bottom: 3px; }
   .seat-pod { max-width: 240px; }
   .density-tiny .seat-pod { max-width: 180px; }
-  .own-cards { bottom: 56px; }
+  .own-zone { bottom: 58px; }
   .card-lg { width: clamp(42px, 12vh, 48px); }
 }
 
@@ -1598,20 +1617,790 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
     scroll-behavior: auto;
   }
   .flying-card, .flying-chip { display: none; }
-  .seat-pod.is-choosable { animation: none; }
-  .seat-pod.is-me.is-turn { animation: none; }
+  .seat-pod.is-choosable::after, .seat-pod.is-me.is-turn::after { animation: none; opacity: 0.6; }
   .is-turn-cards .playing-card, .is-turn-cards .fan-card { animation: none; }
   .own-cards .fan-card, .opponent-cards .fan-card { animation: none; }
   .pot-coins { animation: none; }
-  .rotate-phone { animation: none; }
   .is-winner-cards::after { animation: none; opacity: 0.35; }
 }
 
 /* Semantic hooks with explicit defaults */
 .btn-ghost { background: transparent; }
-.back-blind .card-back-frame { border-color: var(--hairline); }
-.back-blind .card-back-monogram { color: var(--gold); }
-.announcement-winner .announcement-text { color: var(--ivory); }
 .lobby-players, .lobby-settings { min-width: 0; }
 .placecut-panel { text-align: center; }
 .settlement { min-width: 0; }
+
+/* ================= 7.0 additions ================= */
+
+/* Connection quality */
+.connection-ms { font-size: 10px; letter-spacing: 0.04em; color: var(--muted); text-transform: none; }
+.connection.quality-fair .connection-dot { background: var(--silver); box-shadow: 0 0 0 3px rgba(199, 204, 212, 0.14); }
+.connection.quality-poor .connection-dot { background: var(--rose); box-shadow: 0 0 0 3px rgba(214, 154, 140, 0.16); }
+
+/* Cycle progress hairline */
+.cycle-progress {
+  flex: 0 0 auto;
+  height: 2px;
+  margin: 6px auto 0;
+  width: min(520px, 72%);
+  border-radius: 999px;
+  background: rgba(201, 164, 92, 0.14);
+  overflow: hidden;
+}
+.cycle-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold-bright));
+  transition: width 600ms ease;
+}
+
+/* Dock pending state (instant tap feedback) */
+.dock-btn.is-pending { opacity: 0.92; }
+.dock-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(26, 20, 8, 0.25);
+  border-top-color: currentColor;
+  animation: dock-spin 700ms linear infinite;
+  flex: 0 0 auto;
+}
+@keyframes dock-spin { to { transform: rotate(360deg); } }
+
+/* Chip denominations: gold / silver / black */
+.pot-chip.chip-silver {
+  border-color: rgba(70, 76, 86, 0.8);
+  background: radial-gradient(circle at 50% 50%, #f2f4f7 0 34%, var(--silver) 36% 62%, var(--silver-deep) 100%);
+}
+.pot-chip.chip-black {
+  border-color: rgba(230, 200, 122, 0.65);
+  background: radial-gradient(circle at 50% 50%, #2c2620 0 34%, #171310 36% 62%, #0a0908 100%);
+}
+
+/* Winner coin stream: pot -> winner pod */
+.winner-flight { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.winner-coin {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px dashed rgba(90, 66, 20, 0.75);
+  background: radial-gradient(circle at 36% 32%, #f0d896, var(--gold) 58%, var(--gold-deep));
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 231, 0.35), 0 5px 12px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  animation: winner-coin-flight 1050ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.winner-coin.coin-silver {
+  border-color: rgba(70, 76, 86, 0.8);
+  background: radial-gradient(circle at 36% 32%, #f2f4f7, var(--silver) 58%, var(--silver-deep));
+}
+.winner-coin.coin-black {
+  border-color: rgba(230, 200, 122, 0.7);
+  background: radial-gradient(circle at 36% 32%, #2c2620, #171310 58%, #0a0908);
+}
+@keyframes winner-coin-flight {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7) rotate(0deg); }
+  16% { opacity: 1; }
+  55% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.55cqw), calc(-50% + var(--dy) * 0.55cqh - 34px)) scale(1.08) rotate(160deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx) * 1cqw), calc(-50% + var(--dy) * 1cqh)) scale(0.85) rotate(320deg);
+  }
+}
+.pod-coins.is-counting { color: var(--gold-bright); font-weight: 700; }
+
+/* Hand-ranking colour legend */
+.state-legend {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline-soft);
+  font-size: 13px;
+  color: var(--muted);
+}
+.legend-item { display: flex; align-items: center; gap: 12px; }
+.legend-swatch {
+  width: 26px;
+  aspect-ratio: 5 / 7;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 13px;
+  background: linear-gradient(160deg, #17181c, #0e0f12);
+}
+.legend-silver { border: 1px solid var(--silver-hairline); color: var(--silver); }
+.legend-gold { border: 1px solid rgba(230, 200, 122, 0.75); color: var(--gold-bright); background: linear-gradient(160deg, #1d1710, #120e09); }
+
+/* Perf: backdrop blur is expensive on phone GPUs; panels are opaque
+   enough without it. Desktop keeps the glass. */
+@media (pointer: coarse) {
+  .seat-pod, .centre-panel, .announcement, .home-panel, .drawer-backdrop {
+    backdrop-filter: none;
+  }
+  .seat-pod { background: rgba(16, 14, 11, 0.94); }
+  .centre-panel { background: rgba(14, 12, 10, 0.97); }
+  .announcement { background: rgba(12, 10, 8, 0.95); }
+}
+
+/* ================= Portrait table (7.0) =================
+   Vertical oval, opponents on the top arc + sides, own cards and pod
+   at the bottom, thumb dock below. One-handed, mockup-inspired. */
+@media (orientation: portrait) {
+  .room-shell { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+  .topbar { flex-wrap: nowrap; gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  .topbar-brand { width: auto; gap: 10px; }
+  .topbar-wordmark { font-size: 17px; letter-spacing: 0.18em; }
+  .topbar-brand .connection { font-size: 0; gap: 0; }
+  .topbar-brand .connection-dot { width: 8px; height: 8px; }
+  .connection-ms { display: none; }
+  .topbar-actions { flex-wrap: nowrap; gap: 6px; }
+  .topbar-actions .btn-small { padding: 7px 10px; font-size: 10px; }
+  .topbar-actions .icon-btn, .topbar-actions .icon-toggle { width: 32px; height: 32px; padding: 0; }
+  .room-code-chip { padding: 6px 10px; font-size: 10px; }
+  .room-code-chip strong { font-size: 14px; }
+  .banner { padding-top: 8px; }
+  .banner-main { font-size: 18px; }
+
+  .table-stage.is-portrait { margin-top: 4px; }
+  .is-portrait .table-oval { inset: 3.5% 4.5%; border-radius: 50% / 42%; }
+  .is-portrait .table-watermark { font-size: 30px; }
+
+  /* Compact pods that fit a 360px-wide table */
+  .is-portrait .seat-pod {
+    max-width: 118px;
+    padding: 6px 8px;
+    gap: 3px 7px;
+    border-radius: 13px;
+  }
+  .is-portrait .pod-main { gap: 7px; }
+  .is-portrait .pod-main .avatar { width: 26px; height: 26px; font-size: 11px; }
+  .is-portrait .pod-name { font-size: 12px; }
+  .is-portrait .pod-coins { font-size: 10.5px; }
+  .is-portrait .state-pill { font-size: 8.5px; padding: 2px 7px; }
+  .is-portrait .seat-pod.is-me { max-width: 168px; }
+  .is-portrait.density-compact .seat-pod { max-width: 96px; padding: 5px 7px; }
+  .is-portrait.density-compact .pod-main .avatar { width: 23px; height: 23px; font-size: 10px; }
+  .is-portrait.density-compact .pod-name { font-size: 11px; }
+  .is-portrait.density-compact .pod-coins { font-size: 10px; }
+  .is-portrait.density-tiny .seat-pod { max-width: 94px; }
+
+  .is-portrait .card-sm { width: clamp(28px, 8.4vw, 33px); }
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 22px; }
+  .is-portrait.density-compact .opponent-cards .fan-card { margin: 0 -5px; }
+  .is-portrait.density-tiny .opponent-cards .card-sm { width: 24px; }
+  .is-portrait .opponent-cards .fan-card { margin: 0 -4px; }
+
+  /* Pot sits in the clear centre, above your cards */
+  .is-portrait .pot-centre { top: 42.5%; flex-direction: column; gap: 1px; }
+  .is-portrait .pot-amount { font-size: 34px; }
+  .is-portrait .pot-coins { width: 52px; height: 26px; }
+  .is-portrait .winner-coin { top: 42.5%; }
+  .is-portrait .flying-chip { top: 42.5%; }
+  .is-portrait .flying-card { top: 46%; }
+
+  /* Your cards: big, bottom, thumb-friendly */
+  .is-portrait .own-zone { bottom: 74px; gap: 6px; }
+  .is-portrait .own-cards .card-lg { width: clamp(58px, 17.5vw, 68px); }
+  .is-portrait .own-fan-card { margin: 0 -6px; }
+
+  /* Centre panels use the tall space */
+  .is-portrait .centre-panel { width: min(90%, 500px); top: 45%; max-height: 76%; padding: 16px 16px; }
+  .is-portrait .centre-title { font-size: 26px; }
+  .is-portrait .centre-sub { font-size: 12.5px; }
+  .is-portrait.status-placeCut .centre-panel { top: 43%; }
+  .is-portrait.status-placeCut .centre-sub { display: none; }
+  .is-portrait.status-chooseSeat .centre-panel { top: 43%; max-height: 62%; }
+  .is-portrait.status-chooseSeat .centre-sub { display: none; }
+  .is-portrait .ranked-picks { gap: 8px; margin-top: 12px; }
+  .is-portrait .ranked-picks li { padding: 8px 10px; }
+  .is-portrait .ranked-picks .card-sm { width: 28px; }
+  .is-portrait .placecut-spread { grid-template-columns: repeat(7, 1fr); gap: 7px; max-width: 400px; }
+  .is-portrait .placecut-spread .card-xs { width: clamp(30px, 9vw, 38px); }
+  .is-portrait .announcement { top: 36%; width: min(86%, 400px); padding: 16px 20px 2px; }
+  .is-portrait .announcement-text { font-size: 25px; }
+
+  /* Place Cut / choose seat: pods shrink so panels never cover text */
+  .is-portrait.status-placeCut .seat-pod { padding: 4px; border-radius: 999px; z-index: 9; }
+  .is-portrait.status-placeCut .pod-text, .is-portrait.status-placeCut .state-pill { display: none; }
+  .is-portrait.status-placeCut .pod-main .avatar { width: 27px; height: 27px; font-size: 11px; }
+  .is-portrait.status-chooseSeat .seat-pod { padding: 6px 8px; max-width: 116px; z-index: 9; }
+  .is-portrait.status-chooseSeat .pod-coins, .is-portrait.status-chooseSeat .state-pill { display: none; }
+
+  /* Thumb dock: big targets in the bottom third */
+  .dock-area { padding-top: 8px; }
+  .action-dock { gap: 9px; }
+  .dock-btn { min-width: 0; flex: 1 1 30%; padding: 15px 10px; font-size: 12.5px; min-height: 52px; }
+  .last-action { font-size: 12px; margin-bottom: 7px; }
+
+  /* Home / lobby portrait */
+  .home { padding-left: 18px; padding-right: 18px; }
+  .home-hero { padding-top: clamp(20px, 5vh, 44px); }
+  .wordmark { font-size: clamp(56px, 17vw, 84px); }
+  .hero-cards .card-lg { width: clamp(66px, 20vw, 86px); }
+  .entry-choices { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .entry-choice { padding: 18px 14px; }
+  .entry-choice-title { font-size: 21px; }
+  .entry-choice-sub { font-size: 12px; }
+  .lobby { padding-top: 22px; }
+  .lobby-code { font-size: clamp(56px, 17vw, 84px); }
+
+  /* Drawer becomes a bottom sheet */
+  .drawer {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    left: 0;
+    width: 100%;
+    height: min(78dvh, 640px);
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 22px 22px 0 0;
+    animation: drawer-up 300ms ease both;
+  }
+  @keyframes drawer-up { from { transform: translateY(48px); opacity: 0; } }
+}
+
+/* Short portrait phones: tighten vertical zones */
+@media (orientation: portrait) and (max-height: 700px) {
+  .is-portrait .own-zone { bottom: 68px; }
+  .is-portrait .own-cards .card-lg { width: clamp(52px, 16vw, 62px); }
+  .banner-main { font-size: 16px; }
+  .dock-btn { min-height: 48px; padding: 12px 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winner-coin, .dock-spinner { animation: none; }
+  .winner-coin { display: none; }
+  .is-turn-cards .playing-card::after { animation: none; opacity: 0.7; }
+  }
+
+.own-cards .card-lg { width: clamp(64px, 9vw, 90px); }
+@media (orientation: landscape) and (max-height: 540px) {
+  .own-cards .card-lg { width: clamp(45px, 12.5vh, 52px); }
+}
+@media (orientation: portrait) {
+  .is-portrait .own-cards .card-lg { width: clamp(58px, 17.5vw, 68px); }
+}
+
+/* 7.0 geometry round 4 */
+@media (orientation: portrait) {
+  .is-portrait .card-sm { width: clamp(27px, 8vw, 30px); }
+  .is-portrait .opponent-cards .fan-card { margin: 0 -5px; }
+  .is-portrait .own-zone { bottom: clamp(70px, 11.5%, 100px); }
+  .is-portrait .own-cards .card-lg { width: clamp(56px, 16.5vw, 64px); }
+  /* Compact pods go single-row: shorter, so the top arc staggers clear */
+  .is-portrait.density-compact .seat-pod {
+    flex-wrap: nowrap;
+    max-width: 124px;
+    padding: 5px 8px;
+  }
+  .is-portrait.density-tiny .seat-pod { flex-wrap: nowrap; max-width: 112px; }
+  /* Place Cut spread: 13 columns like landscape, small silver backs */
+  .is-portrait .placecut-spread { grid-template-columns: repeat(13, 1fr); gap: 3px; max-width: 330px; }
+  .is-portrait .placecut-spread .card-xs { width: 20px; }
+  .is-portrait.status-placeCut .centre-panel { top: 39%; width: min(92%, 500px); }
+  .is-portrait.status-placeCut .seat-pod { padding: 3px; }
+  .is-portrait.status-placeCut .pod-main .avatar { width: 24px; height: 24px; font-size: 10px; }
+  /* Choose seat: one ranked row, panel clear of pods */
+  .is-portrait.status-chooseSeat .centre-panel { top: 42%; width: min(94%, 520px); padding: 14px 12px; }
+  .is-portrait .ranked-picks { flex-wrap: nowrap; gap: 6px; }
+  .is-portrait .ranked-picks li { padding: 7px 6px; min-width: 0; flex: 1 1 0; }
+  .is-portrait .ranked-picks .card-sm { width: 24px; }
+  .is-portrait .ranked-name { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .own-zone { bottom: 46px; }
+  }
+@media (min-height: 541px) and (orientation: landscape) {
+  .density-compact .opponent-cards .card-sm { width: 34px; }
+  .density-compact .opponent-cards .fan-card { margin: 0 -6px; }
+  .density-tiny .opponent-cards .card-sm { width: 28px; }
+}
+
+@media (orientation: portrait) {
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 20px; }
+  .is-portrait.density-compact .opponent-cards .fan-card { margin: 0 -6px; }
+}
+
+@media (orientation: portrait) {
+  .is-portrait.status-placeCut .centre-panel { top: 37.5%; padding: 13px 14px; }
+  .is-portrait.status-placeCut .centre-title { font-size: 24px; }
+  .is-portrait .placecut-spread .card-xs { width: 19px; }
+  .is-portrait .placecut-progress { font-size: 11px; margin-top: 7px; }
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 19px; }
+}
+
+@media (orientation: portrait) {
+  .is-portrait.status-placeCut .centre-panel { top: 36%; max-height: 56%; }
+  .is-portrait .own-zone { bottom: clamp(74px, 12%, 104px); }
+}
+
+/* 4-card Well Cut fans */
+.opponent-cards.count-4 .fan-card { margin: 0 -7px; }
+.own-cards.count-4 .own-fan-card { margin: 0 -9px; }
+@media (orientation: portrait) {
+  .is-portrait .opponent-cards.count-4 .card-sm { width: 24px; }
+  .is-portrait.density-compact .opponent-cards.count-4 .card-sm { width: 17px; }
+  .is-portrait .own-cards.count-4 .card-lg { width: clamp(50px, 15vw, 58px); }
+  .is-portrait.status-placeCut .centre-panel { top: 41%; padding: 12px 14px; }
+  .is-portrait.status-placeCut .eyebrow { display: none; }
+  .is-portrait.status-placeCut .centre-title { font-size: 22px; margin-top: 0; }
+  .is-portrait .placecut-spread { gap: 2px; margin-top: 10px; }
+  .is-portrait .placecut-spread .card-xs { width: 17px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .opponent-cards.count-4 .card-sm { width: 24px; }
+  .density-compact .opponent-cards.count-4 .card-sm { width: 20px; }
+}
+
+@media (orientation: portrait) {
+  .is-portrait .own-cards .card-lg { width: clamp(54px, 16vw, 62px); }
+  .is-portrait   .is-portrait   .is-portrait .own-zone { gap: 5px; }
+}
+@media (orientation: portrait) {
+  .is-portrait.density-compact .seat-pod { max-width: 120px; }
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 18px; }
+}
+@media (orientation: portrait) {
+  .topbar-wordmark { font-size: 16px; letter-spacing: 0.12em; }
+  .topbar-actions .icon-btn { display: none; }
+  .is-portrait.density-compact .pod-text { min-width: 0; }
+  .is-portrait.density-compact .pod-name { max-width: 54px; }
+  .is-portrait.density-compact .pod-coins { white-space: nowrap; }
+  .is-portrait.density-compact .state-pill { margin-left: auto; }
+  .is-portrait.density-compact .seat-pod.is-me {
+    flex-wrap: wrap;
+    max-width: 168px;
+  }
+  .is-portrait.density-compact .seat-pod.is-me .pod-name { max-width: none; }
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 20px; }
+  .is-portrait.density-compact .opponent-cards .fan-card { margin: 0 -4px; }
+}
+@media (orientation: portrait) {
+  .is-portrait.density-compact .opponent-cards .card-sm { width: 18px; }
+  .is-portrait.density-compact .opponent-cards .fan-card { margin: 0 -5px; }
+}
+@media (orientation: portrait) {
+  .is-portrait .own-cards .card-lg { width: clamp(52px, 15.5vw, 58px); }
+  .is-portrait .own-cards.count-4 .card-lg { width: clamp(46px, 13.5vw, 52px); }
+}
+@media (orientation: portrait) {
+  .topbar-wordmark { display: none; }
+  .is-portrait .seat-pod.is-me { max-width: 186px; }
+}
+
+@media (hover: none) {
+  .btn:hover:not(:disabled), .entry-choice:hover, .spread-card-btn:hover:not(:disabled) {
+    transform: none;
+  }
+  .own-cards:hover .own-fan-card { margin: 0 -7px; }
+  .is-portrait .own-cards:hover .own-fan-card { margin: 0 -6px; }
+}
+
+/* ================= Portrait quality pass (7.0 v2) =================
+   Explicit seat slots (App.jsx PORTRAIT_SLOTS): each fan anchored
+   below its pod, generous gaps, pill always in flow under the text,
+   long names shrink instead of truncating. This block supersedes
+   the earlier portrait pod/card sizing. */
+.pod-name.name-long { font-size: 12.5px; }
+.pod-name.name-xl { font-size: 11.5px; }
+.announcement { background: rgba(10, 8, 6, 0.97); }
+
+@media (orientation: portrait) {
+  .is-portrait { --pod-scale: 1; }
+  .is-portrait .seat-pod {
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(var(--pod-max, 140px) * var(--pod-scale));
+    padding: 7px 10px;
+    gap: 4px 8px;
+    border-radius: 14px;
+  }
+  .is-portrait .pod-main { flex: 1 1 100%; gap: 7px; min-width: 0; }
+  .is-portrait .pod-main .avatar { width: 27px; height: 27px; font-size: 11px; }
+  .is-portrait .pod-name { font-size: 12.5px; }
+  .is-portrait .pod-name.name-long { font-size: 11.5px; }
+  .is-portrait .pod-name.name-xl { font-size: 10.5px; letter-spacing: -0.01em; }
+  .is-portrait .pod-coins { font-size: 10.5px; }
+  /* Pill in flow, aligned under the name — never over text. */
+  .is-portrait .state-pill {
+    margin-left: 45px;
+    font-size: 8.5px;
+    padding: 2px 8px;
+    justify-self: start;
+  }
+  .is-portrait .dealer-badge { width: 18px; height: 18px; font-size: 11px; top: -8px; }
+
+  /* Own pod keeps the proven single-row layout. */
+  .is-portrait .seat-pod.is-me {
+    flex-wrap: nowrap;
+    max-width: 208px;
+    padding: 8px 12px;
+  }
+  .is-portrait .seat-pod.is-me .pod-main { flex: 1 1 auto; }
+  .is-portrait .seat-pod.is-me .state-pill { margin-left: 2px; }
+  .is-portrait .seat-pod.is-me .pod-name { font-size: 13px; }
+  .is-portrait .seat-pod.is-me .pod-name.name-xl { font-size: 11px; }
+
+  /* Compact (6–8 players): smaller, same structure. */
+  .is-portrait.density-compact .seat-pod { padding: 6px 8px; gap: 3px 7px; }
+  .is-portrait.density-compact .pod-main { gap: 6px; }
+  .is-portrait.density-compact .pod-main .avatar { width: 23px; height: 23px; font-size: 10px; }
+  .is-portrait.density-compact .pod-name { font-size: 11.5px; max-width: none; }
+  .is-portrait.density-compact .pod-name.name-long { font-size: 10.5px; }
+  .is-portrait.density-compact .pod-name.name-xl { font-size: 9.5px; }
+  .is-portrait.density-compact .pod-coins { font-size: 10px; }
+  .is-portrait.density-compact .state-pill { margin-left: 40px; font-size: 8px; padding: 2px 7px; }
+  .is-portrait.density-compact .seat-pod.is-me { max-width: 208px; padding: 8px 12px; }
+  .is-portrait.density-compact .seat-pod.is-me .pod-name { font-size: 13px; max-width: none; }
+  .is-portrait.density-compact .seat-pod.is-me .pod-name.name-xl { font-size: 11px; }
+  .is-portrait.density-compact .seat-pod.is-me .state-pill { margin-left: 2px; }
+  .is-portrait.density-tiny .seat-pod { max-width: calc(var(--pod-max, 104px) * var(--pod-scale)); }
+
+  /* Opponent fans: sized per slot, overlap only within the fan. */
+  .is-portrait .opponent-cards .card-sm {
+    width: calc(var(--opp-card-w, 30px) * var(--pod-scale));
+  }
+  .is-portrait .opponent-cards .fan-card {
+    margin: 0 calc(var(--opp-card-w, 30px) * var(--pod-scale) * -0.17);
+  }
+  .is-portrait .opponent-cards.count-4 .fan-card {
+    margin: 0 calc(var(--opp-card-w, 30px) * var(--pod-scale) * -0.23);
+  }
+  .is-portrait .opponent-cards.count-2 .fan-card {
+    margin: 0 calc(var(--opp-card-w, 30px) * var(--pod-scale) * -0.13);
+  }
+  .is-portrait .opponent-cards.count-1 .fan-card { margin: 0; }
+  .is-portrait.density-compact .opponent-cards .card-sm {
+    width: calc(var(--opp-card-w, 30px) * var(--pod-scale));
+  }
+  .is-portrait.density-compact .opponent-cards .fan-card {
+    margin: 0 calc(var(--opp-card-w, 30px) * var(--pod-scale) * -0.17);
+  }
+  .is-portrait.density-compact .opponent-cards.count-4 .fan-card {
+    margin: 0 calc(var(--opp-card-w, 30px) * var(--pod-scale) * -0.23);
+  }
+
+  /* Pot in the clear centre; winner panel opaque and higher so the
+     coin flight stays visible below it. */
+  .is-portrait .pot-centre { top: 41%; }
+  .is-portrait .winner-coin { top: 41%; }
+  .is-portrait .flying-chip { top: 41%; }
+  .is-portrait .announcement {
+    top: 31%;
+    width: min(88%, 400px);
+    padding: 18px 22px 4px;
+    background: rgba(10, 8, 6, 0.97);
+  }
+  .is-portrait .announcement-text { font-size: 26px; }
+
+  /* Last action: two reserved lines, no truncation, no layout jump. */
+  .last-action { min-height: 35px; font-size: 12px; margin-bottom: 6px; }
+
+  /* Place Cut / choose seat keep their compact forms. */
+  .is-portrait.status-placeCut .seat-pod { padding: 4px; max-width: none; }
+  .is-portrait.status-placeCut .pod-main { flex: 0 0 auto; }
+  .is-portrait.status-chooseSeat .seat-pod { max-width: 132px; padding: 7px 10px; }
+  .is-portrait.status-chooseSeat .pod-main { flex: 1 1 100%; }
+}
+
+@media (orientation: portrait) and (min-width: 400px) {
+  .is-portrait { --pod-scale: 1.1; }
+}
+
+/* 7.0 v2.1 fixes from assertion round 1 */
+.avatar-wrap { padding-right: 0; }
+.avatar-wrap:has(.dealer-badge) { padding-right: 16px; }
+.dealer-badge { width: 17px; height: 17px; right: -1px; top: -8px; }
+.announcement { box-shadow: 0 0 0 100vmax rgba(4, 3, 2, 0.35), var(--shadow); }
+
+@media (orientation: portrait) {
+  /* Grid pod: width fits the widest row, pill always on its own row. */
+  .is-portrait .seat-pod { display: grid; justify-items: start; }
+  .is-portrait .pod-main { flex: none; }
+  .is-portrait .pod-name.name-xl { font-size: 10px; }
+  .is-portrait .seat-pod.is-me { display: flex; max-width: 228px; }
+  .is-portrait .seat-pod.is-me .pod-name-text { flex: 0 0 auto; overflow: visible; }
+  .is-portrait.density-compact .seat-pod { display: grid; }
+  .is-portrait.density-compact .seat-pod.is-me { display: flex; max-width: 228px; }
+  .is-portrait.density-compact .pod-main .avatar { width: 22px; height: 22px; }
+  .is-portrait.density-compact .pod-name.name-xl { font-size: 9px; }
+  .is-portrait.density-compact .state-pill { margin-left: 38px; }
+  .is-portrait.density-tiny .seat-pod { display: grid; }
+  .is-portrait.density-tiny .seat-pod.is-me { display: flex; }
+  /* Choose seat: full "Choose here", no truncation. */
+  .is-portrait.status-chooseSeat .seat-pod { max-width: 148px; }
+  .is-portrait.status-chooseSeat .pod-main .avatar { width: 24px; height: 24px; }
+  .is-portrait.status-chooseSeat .pod-name { font-size: 11px; }
+  .is-portrait.status-chooseSeat .seat-pod.is-me { display: grid; max-width: 168px; }
+  .is-portrait.status-placeCut .seat-pod { display: flex; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .density-compact .opponent-cards .card-sm { width: 20px; }
+  .density-tiny .opponent-cards .card-sm { width: 18px; }
+  .own-zone { bottom: 60px; }
+  .last-action { min-height: 15px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .card-sm { width: 24px; }
+  .density-compact .opponent-cards .card-sm { width: 19px; }
+  .opponent-cards .fan-card { margin: 0 -4px; }
+}
+/* Dealer-case long-name fit: trim pod overhead, keep badge clear. */
+@media (orientation: portrait) {
+  .is-portrait .seat-pod { padding: 7px 9px; }
+  .is-portrait .pod-main { gap: 6px; }
+  .is-portrait .pod-main .avatar { width: 26px; height: 26px; }
+  .is-portrait .avatar-wrap:has(.dealer-badge) { padding-right: 15px; }
+  .is-portrait.density-compact .seat-pod { padding: 6px 7px; }
+  .is-portrait.density-compact .pod-main { gap: 5px; }
+  .is-portrait.density-compact .pod-main .avatar { width: 21px; height: 21px; font-size: 9.5px; }
+  .is-portrait.density-compact .avatar-wrap:has(.dealer-badge) { padding-right: 14px; }
+  .is-portrait.density-compact .dealer-badge { width: 16px; height: 16px; }
+  .is-portrait.density-compact .state-pill { margin-left: 36px; }
+  .is-portrait .seat-pod.is-me { padding: 8px 12px; }
+  .is-portrait .seat-pod.is-me .pod-main .avatar { width: 27px; height: 27px; }
+}
+
+/* 7.0 v2.2 eyeball fixes */
+.announcement { background: #0a0806; }
+@media (orientation: portrait) {
+  /* Place Cut: opponent chips would sit on the spread — hide them;
+     the panel progress line carries the state. Own chip stays. */
+  .is-portrait.status-placeCut .seat-pod:not(.is-me) { display: none; }
+  /* Choose seat: result panel sits in the clear upper centre,
+     seat pods around it never overlap it. */
+  .is-portrait.status-chooseSeat .centre-panel {
+    top: 33%;
+    width: min(90%, 500px);
+    max-height: 44%;
+    padding: 12px 12px;
+  }
+  .is-portrait.status-chooseSeat .centre-title { font-size: 23px; }
+  .is-portrait .ranked-picks { margin-top: 10px; }
+  .is-portrait .ranked-picks li { padding: 7px 5px; gap: 4px; }
+  .is-portrait .ranked-name {
+    font-size: 9.5px;
+    max-width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    min-height: 23px;
+    display: block;
+    text-align: center;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .pot-centre { top: 38%; }
+  .winner-coin { top: 38%; }
+  .flying-chip { top: 38%; }
+  .own-zone { bottom: 54px; }
+  .card-lg { width: 48px; }
+  .seat-pod.zone-left, .seat-pod.zone-right { max-width: 252px; }
+  .density-compact .seat-pod.zone-left, .density-compact .seat-pod.zone-right { max-width: 222px; }
+}
+@media (orientation: portrait) {
+  /* Side seat targets drop below the result panel. */
+  .is-portrait.status-chooseSeat .seat-pod.zone-left,
+  .is-portrait.status-chooseSeat .seat-pod.zone-right {
+    transform: translate(-50%, -50%) translateY(46px);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .pot-centre { top: 41%; }
+  .winner-coin { top: 41%; }
+  .flying-chip { top: 41%; }
+  .own-zone { bottom: 50px; }
+  .card-lg { width: 46px; }
+}
+@media (orientation: portrait) {
+  .is-portrait .seat-pod { padding: 7px 8px; }
+  .is-portrait .pod-main { gap: 5px; }
+  .is-portrait .pod-name.name-xl { font-size: 9.6px; }
+  .is-portrait.density-compact .seat-pod { padding: 6px 6px; }
+  .is-portrait.density-compact .pod-main { gap: 4px; }
+  .is-portrait.density-compact .pod-name.name-xl { font-size: 8.6px; }
+  .is-portrait .seat-pod.is-me { padding: 8px 12px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .density-compact .opponent-cards .card-sm { width: 18px; }
+  .pot-amount { font-size: 26px; }
+  .pot-coins { width: 44px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .pot-centre { top: 42.5%; }
+  .winner-coin { top: 42.5%; }
+  .flying-chip { top: 42.5%; }
+  .card-lg { width: 44px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .pot-centre { top: 43.5%; }
+  .winner-coin { top: 43.5%; }
+  .flying-chip { top: 43.5%; }
+  .card-lg { width: 42px; }
+}
+
+/* ================= 7.0 v3 — Nutan's four changes =================
+   1. Opponent cards ON the name board: small fan inside the pod,
+      beside the state pill — one compact seat unit.
+   2. Winner announcement in the top banner, cards unobstructed.
+   3. Next-cycle pause by player count (App.jsx nextCycleDelayMs).
+   4. Own hand-type label removed — players read their cards. */
+.pod-sub {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.seat-pod.is-me .pod-sub { flex: 0 0 auto; }
+.opponent-cards.pod-cards {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.opponent-cards.pod-cards .card-sm { width: var(--opp-card-w, 26px); }
+.opponent-cards.pod-cards .fan-card { margin: 0 calc(var(--opp-card-w, 26px) * -0.17); }
+.opponent-cards.pod-cards.count-4 .fan-card { margin: 0 calc(var(--opp-card-w, 26px) * -0.23); }
+.opponent-cards.pod-cards.count-2 .fan-card { margin: 0 calc(var(--opp-card-w, 26px) * -0.13); }
+.opponent-cards.pod-cards.count-1 .fan-card { margin: 0; }
+.density-compact .opponent-cards.pod-cards { --opp-card-w: 23px; }
+.density-tiny .opponent-cards.pod-cards { --opp-card-w: 20px; }
+/* Revealed small cards: rank/suit stay legible, shadow softer in-pod */
+.pod-cards .playing-card { box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45); }
+.pod-cards .card-back-monogram { font-size: 11px; }
+
+/* Winner banner: gold serif headline at the top of the table */
+.banner-main.is-winner-banner {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--gold-bright);
+  text-shadow: 0 0 24px rgba(201, 164, 92, 0.35);
+  animation: winner-banner-in 480ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+@keyframes winner-banner-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-main.is-winner-banner { animation: none; }
+}
+
+@media (orientation: portrait) {
+  /* Seat unit: name row, then pill + fan row inside the board */
+  .is-portrait .pod-sub { gap: 8px; }
+  .is-portrait .state-pill { margin-left: 0; }
+  .is-portrait.density-compact .state-pill { margin-left: 0; }
+  .is-portrait .seat-pod.is-me .pod-sub { flex: 0 0 auto; }
+  .is-portrait .opponent-cards.pod-cards .card-sm {
+    width: calc(var(--opp-card-w, 26px) * var(--pod-scale));
+  }
+  .is-portrait .opponent-cards.pod-cards .fan-card {
+    margin: 0 calc(var(--opp-card-w, 26px) * var(--pod-scale) * -0.17);
+  }
+  .is-portrait .opponent-cards.pod-cards.count-4 .fan-card {
+    margin: 0 calc(var(--opp-card-w, 26px) * var(--pod-scale) * -0.23);
+  }
+  .is-portrait .opponent-cards.pod-cards.count-2 .fan-card {
+    margin: 0 calc(var(--opp-card-w, 26px) * var(--pod-scale) * -0.13);
+  }
+  .is-portrait .banner-main.is-winner-banner { font-size: 20px; }
+  /* Freed centre: pot breathes in the clear middle */
+  .is-portrait .pot-centre { top: 43%; }
+  .is-portrait .winner-coin { top: 43%; }
+  .is-portrait .flying-chip { top: 43%; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .opponent-cards.pod-cards { --opp-card-w: 22px; }
+  .density-compact .opponent-cards.pod-cards { --opp-card-w: 20px; }
+  .density-tiny .opponent-cards.pod-cards { --opp-card-w: 18px; }
+  .seat-pod { padding: 7px 10px; }
+  .banner-main.is-winner-banner { font-size: 19px; }
+}
+
+/* 7.0 v3 geometry round 2: landscape seat units + winner banner */
+@media (orientation: landscape) {
+  .seat-pod { width: 216px; }
+  .density-compact .seat-pod { width: 198px; }
+  .density-tiny .seat-pod { width: 182px; }
+  .seat-pod.is-me { width: max-content; }
+  .status-placeCut .seat-pod, .status-chooseSeat .seat-pod { width: max-content; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .seat-pod { width: 204px; padding: 6px 9px; gap: 3px 8px; }
+  .density-compact .seat-pod { width: 188px; padding: 5px 8px; }
+  .density-tiny .seat-pod { width: 174px; }
+  .pod-main .avatar { width: 28px; height: 28px; font-size: 12px; }
+  .density-compact .pod-main .avatar { width: 24px; height: 24px; font-size: 10.5px; }
+  .pod-name { font-size: 12.5px; }
+  .density-compact .pod-name { font-size: 11.5px; }
+  .pod-coins { font-size: 11px; }
+  .own-zone { bottom: 68px; }
+  .card-lg { width: 40px; }
+  .own-cards.count-4 .card-lg { width: 36px; }
+}
+/* Short landscape hides the banner — the winner headline must
+   still show, as a slim overlay at the top, cards unobstructed. */
+@media (orientation: landscape) and (max-height: 400px) {
+  .room-shell { position: relative; }
+  .banner:has(.is-winner-banner) {
+    display: block;
+    position: absolute;
+    top: 46px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 6px 22px 8px;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: rgba(10, 8, 6, 0.92);
+    box-shadow: var(--shadow);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .banner .is-winner-banner { font-size: 17px; }
+}
+
+/* 7.0 v3 geometry round 3: landscape compact + pot clearance */
+@media (orientation: landscape) and (max-height: 540px) {
+  .density-compact .seat-pod { width: 170px; padding: 5px 7px; }
+  .density-tiny .seat-pod { width: 160px; padding: 5px 7px; }
+  .density-compact .pod-main .avatar { width: 22px; height: 22px; font-size: 10px; }
+  .density-compact .pod-name { font-size: 11px; }
+  .density-compact .pod-coins { font-size: 10px; }
+  .density-compact .state-pill { font-size: 8px; padding: 2px 7px; }
+  .density-compact .opponent-cards.pod-cards { --opp-card-w: 17px; }
+  .density-tiny .opponent-cards.pod-cards { --opp-card-w: 16px; }
+  .pot-centre { top: 37%; }
+  .winner-coin { top: 37%; }
+  .flying-chip { top: 37%; }
+  .own-zone { bottom: 58px; }
+  .card-lg { width: 37px; }
+  .own-cards.count-4 .card-lg { width: 33px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .seat-pod { width: 192px; }
+  .density-compact .seat-pod { width: 170px; }
+  .density-tiny .seat-pod { width: 160px; }
+}
