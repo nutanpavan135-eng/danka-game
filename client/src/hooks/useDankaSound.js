@@ -474,6 +474,7 @@ export function playDankaSound(name, options = {}) {
 
   const start = () => {
     engine.lastPlayedAt.set(resolved, scheduledAt);
+    if (resolved === 'win' || resolved === 'lose') duckMusic();
     try {
       sound({ delay: Math.max(0, delay), gain: Math.max(0, Math.min(1.25, gain)), amount, count });
     } catch {
@@ -655,4 +656,205 @@ export function useDankaSound(room, enabled, playerIdOrOptions) {
       playDankaSound('turn', { delay: turnDelay });
     }
   }, [room]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Background music (7.1) — synthesized lounge loop, no audio files    */
+/*                                                                     */
+/* A slow warm pad progression (Cmaj9 – Am9 – Fmaj9 – G13), each      */
+/* chord crossfading over ~10 s, a soft sine bass root, and sparse    */
+/* Rhodes-like plucks from the chord tones. Everything runs through   */
+/* one low-pass filter into the shared master/compressor at very low  */
+/* gain, so it sits under the card/chip sounds and ducks briefly on   */
+/* the win/lose sting. A handful of oscillators per chord, scheduled  */
+/* on a 7.5 s timer — negligible CPU. Starts only after a user        */
+/* gesture (autoplay policy); preference persisted by the App.        */
+/* ------------------------------------------------------------------ */
+
+const MUSIC_CHORDS = [
+  [48, 55, 59, 62, 64], // Cmaj9
+  [45, 52, 55, 59, 60], // Am9
+  [41, 53, 57, 60, 64], // Fmaj9 (root in the bass)
+  [43, 53, 57, 59, 64], // G13
+];
+const MUSIC_CHORD_MS = 7500;
+const MUSIC_CHORD_LEN_S = 10.5;
+
+const music = {
+  enabled: true,
+  playing: false,
+  gain: null,
+  filter: null,
+  timer: null,
+  chordIndex: 0,
+  active: new Set(),
+  duckTimer: null,
+};
+
+const midiHz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+
+function musicOsc(freq, type, start, duration, peak, attack, detuneCents = 0) {
+  const { ctx } = engine;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.value = freq;
+  osc.detune.value = detuneCents;
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0001, start);
+  env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + attack);
+  env.gain.setValueAtTime(Math.max(0.0002, peak), start + Math.max(attack, duration - 3));
+  env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  osc.connect(env);
+  env.connect(music.filter);
+  osc.start(start);
+  osc.stop(start + duration + 0.1);
+  music.active.add(osc);
+  osc.onended = () => music.active.delete(osc);
+}
+
+function musicPluck(freq, start) {
+  const { ctx } = engine;
+  // Rhodes-ish: sine fundamental + soft tine harmonic, long decay,
+  // a touch of the shared reverb.
+  [[1, 0.02, 3.2], [2, 0.006, 1.4], [3.01, 0.002, 0.7]].forEach(([ratio, peak, duration]) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq * ratio;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(env);
+    env.connect(music.gain);
+    const send = ctx.createGain();
+    send.gain.value = 0.45;
+    env.connect(send);
+    send.connect(engine.reverbSend);
+    osc.start(start);
+    osc.stop(start + duration + 0.1);
+    music.active.add(osc);
+    osc.onended = () => music.active.delete(osc);
+  });
+}
+
+function scheduleChord() {
+  if (!music.playing || !engine.ctx) return;
+  const { ctx } = engine;
+  const chord = MUSIC_CHORDS[music.chordIndex % MUSIC_CHORDS.length];
+  music.chordIndex += 1;
+  const start = ctx.currentTime + 0.05;
+  // Bass root, an octave under the lowest voicing note.
+  musicOsc(midiHz(chord[0] - 12), 'sine', start, MUSIC_CHORD_LEN_S, 0.026, 2.4);
+  chord.slice(1).forEach((midi) => {
+    const freq = midiHz(midi);
+    musicOsc(freq, 'triangle', start, MUSIC_CHORD_LEN_S, 0.013, 3.2, -4);
+    musicOsc(freq, 'sine', start, MUSIC_CHORD_LEN_S, 0.011, 3.6, 4);
+  });
+  // Sparse plucks: 2–4 per chord, chord tones an octave up.
+  const plucks = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < plucks; i += 1) {
+    const midi = chord[1 + Math.floor(Math.random() * (chord.length - 1))] + 12;
+    musicPluck(midiHz(midi), start + 0.8 + Math.random() * 6.2);
+  }
+}
+
+function startMusic() {
+  if (music.playing || !music.enabled) return;
+  const ctx = ensureContext();
+  if (!ctx) return;
+  const begin = () => {
+    if (music.playing || !music.enabled || ctx.state !== 'running') return;
+    if (!music.gain) {
+      music.gain = ctx.createGain();
+      music.gain.gain.value = 0.0001;
+      music.gain.connect(engine.master);
+      music.filter = ctx.createBiquadFilter();
+      music.filter.type = 'lowpass';
+      music.filter.frequency.value = 820;
+      music.filter.Q.value = 0.4;
+      music.filter.connect(music.gain);
+    }
+    music.playing = true;
+    const now = ctx.currentTime;
+    music.gain.gain.cancelScheduledValues(now);
+    music.gain.gain.setValueAtTime(Math.max(0.0001, music.gain.gain.value), now);
+    music.gain.gain.exponentialRampToValueAtTime(0.85, now + 2.8); // gentle fade-in
+    scheduleChord();
+    music.timer = window.setInterval(scheduleChord, MUSIC_CHORD_MS);
+  };
+  if (ctx.state === 'running') begin();
+  else ctx.resume().then(begin).catch(() => {});
+}
+
+function stopMusic() {
+  if (music.timer) { window.clearInterval(music.timer); music.timer = null; }
+  if (!music.playing) return;
+  music.playing = false;
+  const { ctx } = engine;
+  if (ctx && music.gain) {
+    const now = ctx.currentTime;
+    music.gain.gain.cancelScheduledValues(now);
+    music.gain.gain.setValueAtTime(Math.max(0.0001, music.gain.gain.value), now);
+    music.gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.2); // gentle fade-out
+  }
+  const stopping = [...music.active];
+  window.setTimeout(() => {
+    stopping.forEach((osc) => { try { osc.stop(); } catch { /* already ended */ } });
+  }, 1400);
+}
+
+/** Dip the music briefly under the win/lose sting. */
+function duckMusic() {
+  if (!music.playing || !engine.ctx || !music.gain) return;
+  const now = engine.ctx.currentTime;
+  music.gain.gain.cancelScheduledValues(now);
+  music.gain.gain.setValueAtTime(Math.max(0.0001, music.gain.gain.value), now);
+  music.gain.gain.exponentialRampToValueAtTime(0.3, now + 0.25);
+  music.gain.gain.exponentialRampToValueAtTime(0.85, now + 2.4);
+}
+
+export function setDankaMusicEnabled(enabled) {
+  music.enabled = Boolean(enabled);
+  if (music.enabled) startMusic();
+  else stopMusic();
+}
+
+export function getDankaMusicState() {
+  return {
+    enabled: music.enabled,
+    playing: music.playing,
+    contextState: engine.ctx?.state || 'none',
+    activeOscillators: music.active.size,
+  };
+}
+
+// Diagnostic hook for the visual-test rig (read-only state).
+if (typeof window !== 'undefined') {
+  window.__dankaMusic = { get state() { return getDankaMusicState(); } };
+}
+
+/**
+ * Background-music lifecycle: starts after the first user gesture
+ * when enabled, stops when toggled off or the tab is hidden, resumes
+ * on return. Independent of the sound-effects toggle.
+ */
+export function useDankaMusic(enabled) {
+  useEffect(() => {
+    music.enabled = Boolean(enabled);
+    if (!enabled) { stopMusic(); return undefined; }
+    const start = () => startMusic();
+    window.addEventListener('pointerdown', start);
+    window.addEventListener('keydown', start);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') stopMusic();
+      else if (music.enabled) startMusic();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    startMusic(); // no-op until a gesture unlocks the context
+    return () => {
+      window.removeEventListener('pointerdown', start);
+      window.removeEventListener('keydown', start);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [enabled]);
 }
