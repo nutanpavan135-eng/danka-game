@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getPermissions } from '../utils/buttonPermissions';
 
-function DockButton({ label, amount, variant = 'ghost', onClick, pending, disabled }) {
+function DockButton({ label, amount, variant = 'ghost', onClick, pending, disabled, className = '' }) {
   return (
     <button
       type="button"
-      className={`btn btn-${variant} dock-btn${pending ? ' is-pending' : ''}`}
+      className={`btn btn-${variant} dock-btn${pending ? ' is-pending' : ''}${className ? ` ${className}` : ''}`}
       onClick={onClick}
       disabled={disabled}
       aria-busy={pending || undefined}
@@ -28,9 +28,26 @@ function DockButton({ label, amount, variant = 'ghost', onClick, pending, disabl
  * update lands (or a safety timeout), so a slow connection can never
  * look like a dead button or queue duplicate taps.
  */
-export default function ActionDock({ room, playerId, actions }) {
+export default function ActionDock({ room, playerId, actions, viewingDelayMs = 2000 }) {
   const p = getPermissions(room, playerId);
   const [pendingKey, setPendingKey] = useState(null);
+  // 7.1 no auto-deal: Deal unlocks after a minimum viewing pause;
+  // the dealer then taps when ready. Keyed per completed cycle.
+  const [dealWaitMs, setDealWaitMs] = useState(0);
+  const roundOverKey = room.status === 'roundOver'
+    ? `${room.completedRounds}-${room.winnerId}` : null;
+  useEffect(() => {
+    if (!roundOverKey) { setDealWaitMs(0); return undefined; }
+    const startedAt = Date.now();
+    setDealWaitMs(viewingDelayMs);
+    const tick = window.setInterval(() => {
+      const left = viewingDelayMs - (Date.now() - startedAt);
+      setDealWaitMs(Math.max(0, left));
+      if (left <= 0) window.clearInterval(tick);
+    }, 100);
+    return () => window.clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roundOverKey]);
   const roomRef = useRef(room);
   const timerRef = useRef(null);
 
@@ -67,15 +84,32 @@ export default function ActionDock({ room, playerId, actions }) {
   if (p.canSide) defs.push(['side', 'Ask Side', 2, 'ghost', actions.askSide]);
   if (p.canShow) defs.push(['show', 'Show', 2, 'ghost', actions.askShow]);
   if (p.canDrop) defs.push(['drop', 'Drop', null, 'danger', actions.drop]);
-  if (p.canStartNextRound) defs.push(['deal', 'Deal Next Cycle', null, 'primary', actions.startNextRound]);
+  if (p.canStartNextRound) {
+    const waiting = dealWaitMs > 0;
+    defs.push(['deal',
+      waiting ? `Deal Next Cycle · ${Math.ceil(dealWaitMs / 1000)}` : 'Deal Next Cycle',
+      null, 'primary', actions.startNextRound,
+      { disabled: waiting, className: waiting ? 'is-viewing-wait' : 'is-deal-ready' }]);
+  }
   if (p.canRequestPlaceCut) defs.push(['placecut', 'Request Place Cut', null, 'primary', actions.requestPlaceCut]);
   if (p.canContinueSamePlayers) defs.push(['continue', 'Continue Same Players', null, 'ghost', actions.continueSamePlayers]);
   if (p.canLeaveAtCycleBreak) defs.push(['leave', 'Leave at Round Break', null, 'danger', actions.leaveGameAtCycleBreak]);
 
-  if (!defs.length) return null;
+  if (!defs.length) {
+    // Everyone else at cycle end: one short line, cards stay visible.
+    if (room.status === 'roundOver') {
+      const dealer = room.players[room.dealerIndex];
+      return (
+        <div className="action-dock action-dock-waiting" role="status">
+          <p className="dock-waiting-line">Waiting for {dealer?.name || 'the dealer'} to deal…</p>
+        </div>
+      );
+    }
+    return null;
+  }
   return (
     <div className="action-dock" role="group" aria-label="Your actions">
-      {defs.map(([key, label, amount, variant, fn]) => (
+      {defs.map(([key, label, amount, variant, fn, opts = {}]) => (
         <DockButton
           key={key}
           label={label}
@@ -83,7 +117,8 @@ export default function ActionDock({ room, playerId, actions }) {
           variant={variant}
           onClick={act(key, fn)}
           pending={pendingKey === key}
-          disabled={Boolean(pendingKey)}
+          disabled={Boolean(pendingKey) || Boolean(opts.disabled)}
+          className={opts.className || ''}
         />
       ))}
     </div>
