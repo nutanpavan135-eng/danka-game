@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDankaRoom } from './hooks/useDankaRoom';
-import { useDankaSound } from './hooks/useDankaSound';
+import { useDankaSound, playDankaSound } from './hooks/useDankaSound';
 import PlayingCard from './components/PlayingCard';
 import ActionDock from './components/ActionDock';
 import SettlementPanel from './components/SettlementPanel';
@@ -69,11 +69,23 @@ async function copyText(text) {
   }
 }
 
-function ConnectionStatus({ connected }) {
+function ConnectionStatus({ connected, latencyMs = null }) {
+  const quality = !connected ? 'offline'
+    : latencyMs == null ? 'good'
+    : latencyMs < 180 ? 'good' : latencyMs < 450 ? 'fair' : 'poor';
+  const label = connected
+    ? `Connected${latencyMs != null ? ` · ${latencyMs} ms` : ''}`
+    : 'Reconnecting…';
   return (
-    <span className={`connection ${connected ? 'is-connected' : 'is-offline'}`} role="status">
+    <span
+      className={`connection ${connected ? 'is-connected' : 'is-offline'} quality-${quality}`}
+      role="status"
+      title={connected && latencyMs != null ? `Connection ${latencyMs} ms` : undefined}
+    >
       <span className="connection-dot" aria-hidden="true" />
       {connected ? 'Connected' : 'Reconnecting…'}
+      {connected && latencyMs != null && <span className="connection-ms">{latencyMs}ms</span>}
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -141,31 +153,6 @@ function MakerCredit({ className = '' }) {
   return <p className={`maker-credit ${className}`}>M NUTAN P</p>;
 }
 
-function RotateScreen() {
-  return (
-    <div className="rotate-screen" role="alertdialog" aria-label="Rotate your phone to landscape">
-      <p className="eyebrow">A private card room</p>
-      <p className="rotate-wordmark">DANKA</p>
-      <div className="hero-cards rotate-cards" aria-hidden="true">
-        {HERO_CARDS_ROTATE.map((card, i) => (
-          <PlayingCard key={card.label} card={card} size="lg" className={`hero-card hero-card-${i}`} />
-        ))}
-      </div>
-      <p className="rotate-title">Rotate your phone</p>
-      <p className="rotate-sub">Danka is played in landscape, like a real table.<br />Turn your phone sideways to continue — your seat is kept.</p>
-      <span className="rotate-phone" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="30" height="30"><rect x="7" y="2.5" width="10" height="19" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 18.8h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-      </span>
-      <MakerCredit />
-    </div>
-  );
-}
-
-const HERO_CARDS_ROTATE = [
-  { label: 'Q', suit: '\u2666', suitName: 'Diamonds', color: 'red' },
-  { label: 'A', suit: '\u2660', suitName: 'Spades', color: 'black' },
-  { label: 'K', suit: '\u2665', suitName: 'Hearts', color: 'red' },
-];
 
 function Stepper({ label, value, setValue, min, max, step = 1, hint }) {
   const clamp = (v) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
@@ -201,16 +188,23 @@ const HERO_CARDS = [
 ];
 
 function HomeScreen({
-  connected, error, soundOn, onToggleSound,
+  connected, latencyMs, error, soundOn, onToggleSound,
   entryMode, setEntryMode, name, setName,
   startingCoins, setStartingCoins, cyclesPerRound, setCyclesPerRound,
   joinCode, setJoinCode, onCreate, onJoin, installPrompt, onInstall,
 }) {
   const nameReady = name.trim().length > 0;
+  const [busy, setBusy] = useState(false);
+  const submit = (fn) => () => {
+    if (busy) return;
+    setBusy(true);
+    window.setTimeout(() => setBusy(false), 6000);
+    fn();
+  };
   return (
     <main className="home">
       <div className="home-topbar">
-        <ConnectionStatus connected={connected} />
+        <ConnectionStatus connected={connected} latencyMs={latencyMs} />
         <SoundToggle soundOn={soundOn} onToggle={onToggleSound} />
       </div>
 
@@ -220,7 +214,7 @@ function HomeScreen({
         <GoldRule />
         <div className="hero-cards" aria-hidden="true">
           {HERO_CARDS.map((card, i) => (
-            <PlayingCard key={card.label} card={card} size="lg" className={`hero-card hero-card-${i}`} />
+            <PlayingCard key={card.label} card={card} size="lg" tone="open" className={`hero-card hero-card-${i}`} />
           ))}
         </div>
         <p className="home-tagline">The game you play with friends, wherever they are.</p>
@@ -230,11 +224,11 @@ function HomeScreen({
         {entryMode === 'choose' && (
           <>
             <div className="entry-choices">
-              <button type="button" className="entry-choice" onClick={() => setEntryMode('create')}>
+              <button type="button" className="entry-choice" onClick={() => { playDankaSound('click'); setEntryMode('create'); }}>
                 <span className="entry-choice-title">Create Room</span>
                 <span className="entry-choice-sub">Start a new table and invite your friends.</span>
               </button>
-              <button type="button" className="entry-choice" onClick={() => setEntryMode('join')}>
+              <button type="button" className="entry-choice" onClick={() => { playDankaSound('click'); setEntryMode('join'); }}>
                 <span className="entry-choice-title">Join Room</span>
                 <span className="entry-choice-sub">Enter the room code your friend shared.</span>
               </button>
@@ -245,7 +239,7 @@ function HomeScreen({
         {entryMode === 'create' && (
           <form
             className="entry-form"
-            onSubmit={(e) => { e.preventDefault(); if (nameReady) onCreate(); }}
+            onSubmit={(e) => { e.preventDefault(); if (nameReady) submit(onCreate)(); }}
           >
             <button type="button" className="back-link" onClick={() => setEntryMode('choose')}>← Back</button>
             <h2 className="panel-title">Create Room</h2>
@@ -272,8 +266,8 @@ function HomeScreen({
                 hint="After this many cycles, the table takes a round break."
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-wide" disabled={!nameReady || !connected}>
-              Create Room
+            <button type="submit" className="btn btn-primary btn-wide" disabled={!nameReady || !connected || busy} aria-busy={busy || undefined}>
+              {busy ? 'Creating…' : 'Create Room'}
             </button>
           </form>
         )}
@@ -281,7 +275,7 @@ function HomeScreen({
         {entryMode === 'join' && (
           <form
             className="entry-form"
-            onSubmit={(e) => { e.preventDefault(); if (nameReady && joinCode.trim()) onJoin(); }}
+            onSubmit={(e) => { e.preventDefault(); if (nameReady && joinCode.trim()) submit(onJoin)(); }}
           >
             <button type="button" className="back-link" onClick={() => setEntryMode('choose')}>← Back</button>
             <h2 className="panel-title">Join Room</h2>
@@ -313,9 +307,10 @@ function HomeScreen({
             <button
               type="submit"
               className="btn btn-primary btn-wide"
-              disabled={!nameReady || !joinCode.trim() || !connected}
+              disabled={!nameReady || !joinCode.trim() || !connected || busy}
+              aria-busy={busy || undefined}
             >
-              Join Room
+              {busy ? 'Joining…' : 'Join Room'}
             </button>
           </form>
         )}
@@ -367,6 +362,7 @@ function PlayerList({ room, playerId }) {
 
 function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
   const enoughPlayers = room.players.length >= 2;
+  const [starting, setStarting] = useState(false);
   return (
     <section className="lobby">
       <p className="eyebrow">The table is forming</p>
@@ -395,10 +391,16 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
               <button
                 type="button"
                 className="btn btn-primary btn-wide"
-                disabled={!enoughPlayers}
-                onClick={actions.startGame}
+                disabled={!enoughPlayers || starting}
+                aria-busy={starting || undefined}
+                onClick={() => {
+                  if (starting) return;
+                  setStarting(true);
+                  window.setTimeout(() => setStarting(false), 6000);
+                  actions.startGame();
+                }}
               >
-                Start Game
+                {starting ? 'Starting…' : 'Start Game'}
               </button>
               {!enoughPlayers && <p className="field-hint">Start unlocks when a friend joins.</p>}
             </>
@@ -416,25 +418,141 @@ function LobbyScreen({ room, roomCode, playerId, permissions, actions }) {
 /* Table                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Own seat at the bottom; everyone else around the ellipse. */
-function seatPosition(relativeIndex, total) {
+/** True when the viewport is taller than wide (phone portrait). */
+function usePortrait() {
+  const [portrait, setPortrait] = useState(
+    () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth,
+  );
+  useEffect(() => {
+    const update = () => setPortrait(window.innerHeight > window.innerWidth);
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, []);
+  return portrait;
+}
+
+/**
+ * Own seat at the bottom; everyone else around the table.
+ * Landscape: full ellipse (6.3 geometry, proven).
+ * Portrait (7.0): opponents spread along the top arc and sides
+ * (75°–285° through the top) so the bottom stays clear for your
+ * cards and the thumb dock — mockup-inspired vertical oval.
+ */
+/**
+ * Portrait seat slots (7.0 v3). Explicit geometry per opponent
+ * count — each opponent's small fan sits ON their name board (inside
+ * the pod, beside the state pill), one compact seat unit like your
+ * own cards with your pod. Slots are listed in relative-seat
+ * order (right side, over the top, to the left side) matching turn
+ * flow. Coordinates are % of the table stage; podMax/cardW are px at
+ * a 360px-wide phone and scale up via CSS on wider portrait screens.
+ */
+const PORTRAIT_SLOTS = {
+  1: [
+    { pod: [50, 13], podMax: 196, cardW: 34 },
+  ],
+  2: [
+    { pod: [74, 15], podMax: 168, cardW: 30 },
+    { pod: [26, 15], podMax: 168, cardW: 30 },
+  ],
+  3: [
+    { pod: [79, 43], podMax: 152, cardW: 28 },
+    { pod: [50, 12], podMax: 168, cardW: 28 },
+    { pod: [21, 43], podMax: 152, cardW: 28 },
+  ],
+  4: [
+    { pod: [80, 54], podMax: 158, cardW: 26 },
+    { pod: [74, 13], podMax: 162, cardW: 26 },
+    { pod: [26, 13], podMax: 162, cardW: 26 },
+    { pod: [20, 54], podMax: 158, cardW: 26 },
+  ],
+  5: [
+    { pod: [80, 57], podMax: 142, cardW: 24 },
+    { pod: [80, 30], podMax: 142, cardW: 24 },
+    { pod: [50, 11], podMax: 152, cardW: 24 },
+    { pod: [20, 30], podMax: 142, cardW: 24 },
+    { pod: [20, 57], podMax: 142, cardW: 24 },
+  ],
+  6: [
+    { pod: [81, 62], podMax: 134, cardW: 23 },
+    { pod: [82, 39], podMax: 134, cardW: 23 },
+    { pod: [74, 16], podMax: 138, cardW: 23 },
+    { pod: [26, 16], podMax: 138, cardW: 23 },
+    { pod: [18, 39], podMax: 134, cardW: 23 },
+    { pod: [19, 62], podMax: 134, cardW: 23 },
+  ],
+  7: [
+    { pod: [82, 65], podMax: 134, cardW: 22 },
+    { pod: [82, 45], podMax: 134, cardW: 22 },
+    { pod: [78, 25], podMax: 134, cardW: 22 },
+    { pod: [50, 9], podMax: 144, cardW: 22 },
+    { pod: [22, 25], podMax: 134, cardW: 22 },
+    { pod: [18, 45], podMax: 134, cardW: 22 },
+    { pod: [18, 65], podMax: 134, cardW: 22 },
+  ],
+};
+
+function portraitSlot(relativeIndex, total) {
+  const slots = PORTRAIT_SLOTS[total - 1];
+  if (!slots || relativeIndex < 1) return null;
+  return slots[relativeIndex - 1] || null;
+}
+
+function seatPosition(relativeIndex, total, portrait = false) {
+  if (portrait) {
+    if (relativeIndex === 0) return { x: 50, y: 93 };
+    const slot = portraitSlot(relativeIndex, total);
+    if (slot) return { x: slot.pod[0], y: slot.pod[1] };
+    // 9–13 players: ellipse fallback (compact density).
+    const opponents = Math.max(total - 1, 1);
+    const degrees = 70 + ((relativeIndex - 1) * 220) / Math.max(opponents - 1, 1);
+    const angle = (degrees * Math.PI) / 180;
+    return {
+      x: 50 + 34 * Math.sin(angle),
+      y: 50 + 41 * Math.cos(angle),
+    };
+  }
   const angle = (2 * Math.PI * relativeIndex) / Math.max(total, 1);
+  const radiusX = total > 5 ? 36 : 34;
+  const radiusY = total > 5 ? 39 : 37;
   return {
-    x: 50 + 38.5 * Math.sin(angle),
-    y: 50 + 41 * Math.cos(angle),
+    x: 50 + radiusX * Math.sin(angle),
+    y: 50 + radiusY * Math.cos(angle),
   };
 }
 
-function cardsPosition(relativeIndex, total) {
-  const seat = seatPosition(relativeIndex, total);
-  return {
-    x: 50 + (seat.x - 50) * 0.50,
-    y: 50 + (seat.y - 50) * 0.42,
-  };
+function isWinnerSeed(room, player) {
+  return room.winnerId === player.id
+    && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
+}
+
+function useCountUp(target, from, awardId) {
+  const [display, setDisplay] = useState(target);
+  useEffect(() => {
+    if (!awardId || !from || from >= target) { setDisplay(target); return undefined; }
+    let raf = 0;
+    const start = performance.now() + 650; // coins land first
+    const duration = 1100;
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const eased = 1 - (1 - t) ** 3;
+      setDisplay(Math.round(from + (target - from) * eased));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    setDisplay(from);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, from, awardId]);
+  return display;
 }
 
 function SeatPod({
   room, player, playerIndex, relativeIndex, total, playerId, permissions, actions,
+  portrait = false, wonAmount = 0,
 }) {
   const isMe = player.id === playerId;
   const isTurn = ['betting', 'chooseOneCardMode'].includes(room.status)
@@ -444,12 +562,18 @@ function SeatPod({
   const isWinner = room.winnerId === player.id
     && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
   const canChoose = room.status === 'chooseSeat' && permissions.canChooseSeat;
-  const pos = seatPosition(relativeIndex, total);
+  const pos = seatPosition(relativeIndex, total, portrait);
   const tone = playerStateTone(player);
+  const displayCoins = useCountUp(
+    player.coins,
+    isWinnerSeed(room, player) ? player.coins - wonAmount : player.coins,
+    isWinnerSeed(room, player) ? room.winnerAnnouncement?.id : null,
+  );
 
   const stateText = isWinner && playerStateLabel(player) !== 'Winner'
     ? 'Winner'
     : playerStateLabel(player);
+  const slotForCards = portrait ? portraitSlot(relativeIndex, total) : null;
   const content = (
     <>
       {room.status === 'chooseSeat' && <span className="seat-number">Seat {playerIndex + 1}</span>}
@@ -459,22 +583,28 @@ function SeatPod({
           {isDealer && <span className="dealer-badge" title="Dealer" aria-label="Dealer">D</span>}
         </span>
         <span className="pod-text">
-          <span className="pod-name">
+          <span className={`pod-name${player.name.length > 13 ? ' name-xl' : player.name.length > 10 ? ' name-long' : ''}`}>
             <span className="pod-name-text">
               {room.status === 'chooseSeat' ? 'Choose here' : player.name}
             </span>
             {isMe && room.status !== 'chooseSeat' && <span className="you-suffix">· You</span>}
           </span>
-          <span className="pod-coins">
+          <span className={`pod-coins${isWinner && wonAmount > 0 ? ' is-counting' : ''}`}>
             <span className="coin-dot" aria-hidden="true" />
-            {player.coins} coins
+            {displayCoins} coins
           </span>
         </span>
       </span>
-      <span className={`state-pill tone-${isWinner ? 'winner' : tone}`}>{stateText}</span>
+      <span className="pod-sub">
+        <span className={`state-pill tone-${isWinner ? 'winner' : tone}`}>{stateText}</span>
+        {!isMe && (
+          <PodCards room={room} player={player} cardW={slotForCards?.cardW} />
+        )}
+      </span>
     </>
   );
 
+  const [seatBusy, setSeatBusy] = useState(false);
   const zone = isMe ? 'zone-me' : pos.y < 26 ? 'zone-top' : pos.x < 26 ? 'zone-left' : pos.x > 74 ? 'zone-right' : 'zone-mid';
   const className = [
     'seat-pod',
@@ -486,7 +616,12 @@ function SeatPod({
     player.connected === false ? 'is-away' : '',
     canChoose ? 'is-choosable' : '',
   ].join(' ');
-  const style = { left: `${pos.x}%`, top: `${pos.y}%` };
+  const slot = portrait && !isMe ? portraitSlot(relativeIndex, total) : null;
+  const style = {
+    left: `${pos.x}%`,
+    top: `${pos.y}%`,
+    ...(slot ? { '--pod-max': `${slot.podMax}px` } : {}),
+  };
 
   if (room.status === 'chooseSeat') {
     return (
@@ -494,8 +629,13 @@ function SeatPod({
         type="button"
         className={className}
         style={style}
-        disabled={!canChoose}
-        onClick={() => actions.chooseSeat(playerIndex)}
+        disabled={!canChoose || seatBusy}
+        onClick={() => {
+          if (seatBusy) return;
+          setSeatBusy(true);
+          window.setTimeout(() => setSeatBusy(false), 6000);
+          actions.chooseSeat(playerIndex);
+        }}
         aria-label={canChoose ? `Choose seat ${playerIndex + 1} and become dealer` : `Seat ${playerIndex + 1}`}
       >
         {content}
@@ -505,19 +645,24 @@ function SeatPod({
   return <div className={className} style={style}>{content}</div>;
 }
 
-function OpponentCards({ room, player, relativeIndex, total }) {
+/**
+ * Opponent fan ON the name board (7.0 v3, Nutan's request): small
+ * cards inside the pod beside the state pill — one compact seat
+ * unit. Silver backs while blind, gold once seen; revealed cards
+ * stay readable via the big-rank faces.
+ */
+function PodCards({ room, player, cardW = null }) {
   const count = Math.max(player.cardCount || 0, player.cards?.length || 0);
   if (!count || room.status === 'placeCut' || room.status === 'chooseSeat') return null;
-  const pos = cardsPosition(relativeIndex, total);
   const tone = playerStateTone(player);
   const backStatus = player.folded ? 'dropped' : player.sawCards ? 'open' : 'blind';
   const isWinner = room.winnerId === player.id
     && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
   const isTurn = room.status === 'betting' && room.players[room.turnIndex]?.id === player.id;
   return (
-    <div
-      className={`opponent-cards tone-${tone}${player.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}${isTurn ? ' is-turn-cards' : ''}`}
-      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+    <span
+      className={`opponent-cards pod-cards count-${count} tone-${tone}${player.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}${isTurn ? ' is-turn-cards' : ''}`}
+      style={cardW ? { '--opp-card-w': `${cardW}px` } : undefined}
       aria-label={`${player.name} has ${count} card${count === 1 ? '' : 's'}`}
     >
       {Array.from({ length: count }).map((_, i) => {
@@ -529,13 +674,14 @@ function OpponentCards({ room, player, relativeIndex, total }) {
             card={card}
             hidden={hidden}
             backStatus={backStatus}
+            tone={player.sawCards || isWinner ? 'open' : 'blind'}
             size="sm"
             className="fan-card"
             style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 4}deg`, '--deal-i': i }}
           />
         );
       })}
-    </div>
+    </span>
   );
 }
 
@@ -548,8 +694,9 @@ function OwnCards({ room, me }) {
     && ['roundOver', 'cycleBreak', 'sessionEnded'].includes(room.status);
   const isTurn = room.status === 'betting' && room.players[room.turnIndex]?.id === me.id;
   return (
+    <div className="own-zone">
     <div
-      className={`own-cards${me.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}${isTurn ? ' is-turn-cards' : ''}`}
+      className={`own-cards count-${count}${me.folded ? ' is-dropped' : ''}${isWinner ? ' is-winner-cards' : ''}${isTurn ? ' is-turn-cards' : ''}`}
       aria-label="Your cards"
     >
       {Array.from({ length: count }).map((_, i) => {
@@ -561,6 +708,7 @@ function OwnCards({ room, me }) {
             card={card}
             hidden={hidden}
             backStatus={backStatus}
+            tone={me.sawCards || isWinner ? 'open' : 'blind'}
             size="lg"
             className="fan-card own-fan-card"
             style={{ '--fan-rotate': `${(i - (count - 1) / 2) * 3.5}deg`, '--fan-lift': `${Math.abs(i - (count - 1) / 2) * 3}px`, '--deal-i': i }}
@@ -568,7 +716,12 @@ function OwnCards({ room, me }) {
         );
       })}
     </div>
+    </div>
   );
+}
+
+function hiddenAll(player) {
+  return player.cardsHidden || !player.cards?.length;
 }
 
 function PotCentre({ room }) {
@@ -579,7 +732,11 @@ function PotCentre({ room }) {
       <span className="pot-amount">{room.pot}</span>
       <span className="pot-coins" key={room.pot} aria-hidden="true">
         {Array.from({ length: Math.min(9, Math.max(2, Math.ceil((room.pot || 0) / 4))) }).map((_, i) => (
-          <span key={i} className="pot-chip" style={{ '--chip-i': i }} />
+          <span
+            key={i}
+            className={`pot-chip chip-${['gold', 'silver', 'black'][i % 3]}`}
+            style={{ '--chip-i': i }}
+          />
         ))}
       </span>
     </div>
@@ -593,6 +750,7 @@ function PlaceCutPanel({ room, playerId, permissions, actions }) {
   const myPick = picks.find((p) => p.playerId === playerId);
   const remaining = room.placeCut?.remainingCards ?? Math.max(0, 52 - picks.length);
   const canPick = permissions.canPickPlaceCutCard;
+  const [picking, setPicking] = useState(false);
   return (
     <section className="centre-panel placecut-panel" aria-label="Place Cut">
       <p className="eyebrow">Place Cut</p>
@@ -610,8 +768,13 @@ function PlaceCutPanel({ room, playerId, permissions, actions }) {
             key={index}
             type="button"
             className="spread-card-btn"
-            disabled={!canPick}
-            onClick={() => actions.pickPlaceCutCard(index)}
+            disabled={!canPick || picking}
+            onClick={() => {
+              if (picking) return;
+              setPicking(true);
+              window.setTimeout(() => setPicking(false), 6000);
+              actions.pickPlaceCutCard(index);
+            }}
             aria-label={`Pick face-down card ${index + 1}`}
           >
             <PlayingCard hidden size="xs" />
@@ -716,7 +879,7 @@ function TimedAnnouncement({ announcement, eyebrow, className = '' }) {
 
 /* ------------------------- Motion overlays ------------------------ */
 
-function DealingOverlay({ room, myIndex }) {
+function DealingOverlay({ room, myIndex, portrait = false }) {
   const [deal, setDeal] = useState(null);
   const total = room.players.length || 1;
   const cardsEach = Math.max(0, ...room.players.map((p) => p.cardCount || p.cards?.length || 0));
@@ -730,8 +893,10 @@ function DealingOverlay({ room, myIndex }) {
       for (let offset = 1; offset <= total; offset += 1) {
         const playerIndex = (room.dealerIndex - offset + total) % total;
         const relativeIndex = (playerIndex - myIndex + total) % total;
-        const pos = relativeIndex === 0 ? { x: 50, y: 78 } : cardsPosition(relativeIndex, total);
-        sequence.push({ order, dx: pos.x - 50, dy: pos.y - 50 });
+        const pos = relativeIndex === 0
+          ? { x: 50, y: portrait ? 76 : 78 }
+          : seatPosition(relativeIndex, total, portrait);
+        sequence.push({ order, dx: pos.x - 50, dy: pos.y - (portrait ? 46 : 47) });
         order += 1;
       }
     }
@@ -764,7 +929,7 @@ function DealingOverlay({ room, myIndex }) {
   );
 }
 
-function ChipFlight({ room, myIndex }) {
+function ChipFlight({ room, myIndex, portrait = false }) {
   const [flight, setFlight] = useState(null);
   const previousRef = useRef({ pot: null, turnIndex: null });
 
@@ -779,9 +944,9 @@ function ChipFlight({ room, myIndex }) {
       && room.players[prev.turnIndex]
     ) {
       const relativeIndex = (prev.turnIndex - myIndex + total) % total;
-      const pos = seatPosition(relativeIndex, total);
+      const pos = seatPosition(relativeIndex, total, portrait);
       const id = Date.now();
-      setFlight({ id, dx: pos.x - 50, dy: pos.y - 50, amount: room.pot - prev.pot });
+      setFlight({ id, dx: pos.x - 50, dy: pos.y - (portrait ? 44 : 47), amount: room.pot - prev.pot });
       const timer = window.setTimeout(() => setFlight((f) => (f?.id === id ? null : f)), 850);
       previousRef.current = { pot: room.pot, turnIndex: room.turnIndex };
       return () => window.clearTimeout(timer);
@@ -803,33 +968,82 @@ function ChipFlight({ room, myIndex }) {
   );
 }
 
+/**
+ * Winner moment: a stream of coins flies from the pot to the winner's
+ * pod while their coin count ticks up (see SeatPod useCountUp).
+ */
+function WinnerFlight({ room, myIndex, portrait = false, wonAmount = 0 }) {
+  const [flight, setFlight] = useState(null);
+  const awardId = room.winnerAnnouncement?.id;
+
+  useEffect(() => {
+    if (!awardId || !room.winnerId) return undefined;
+    const total = room.players.length || 1;
+    const winnerIndex = room.players.findIndex((pl) => pl.id === room.winnerId);
+    if (winnerIndex < 0) return undefined;
+    const relativeIndex = (winnerIndex - myIndex + total) % total;
+    const pos = seatPosition(relativeIndex, total, portrait);
+    const potY = portrait ? 44 : 46;
+    setFlight({
+      id: awardId,
+      dx: pos.x - 50,
+      dy: pos.y - potY,
+      coins: Math.min(14, Math.max(6, wonAmount || 8)),
+    });
+    const timer = window.setTimeout(
+      () => setFlight((f) => (f?.id === awardId ? null : f)),
+      2400,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awardId]);
+
+  if (!flight) return null;
+  return (
+    <div className="winner-flight" aria-hidden="true">
+      {Array.from({ length: flight.coins }).map((_, i) => (
+        <span
+          key={`${flight.id}-${i}`}
+          className={`winner-coin coin-${['gold', 'silver', 'black'][i % 3]}`}
+          style={{
+            '--dx': flight.dx + ((i % 5) - 2) * 1.6,
+            '--dy': flight.dy + ((i % 3) - 1) * 1.4,
+            animationDelay: `${0.15 + i * 0.07}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /* ------------------------- Table stage ---------------------------- */
 
-function TableStage({ room, playerId, permissions, actions }) {
+function TableStage({ room, playerId, permissions, actions, portrait = false }) {
   const total = room.players.length;
   const myIndex = Math.max(0, room.players.findIndex((p) => p.id === playerId));
   const me = room.players[myIndex];
   const density = total > 9 ? 'density-tiny' : total > 5 ? 'density-compact' : '';
 
+  // Remember the last positive pot: at the win the server zeroes the
+  // pot and credits the winner in the same update, so the flight and
+  // count-up need the amount from the previous state.
+  const lastPotRef = useRef(0);
+  const wonAmount = room.winnerId
+    && ['roundOver', 'cycleBreak'].includes(room.status)
+    ? lastPotRef.current
+    : 0;
+  useEffect(() => {
+    if (room.pot > 0) lastPotRef.current = room.pot;
+  }, [room.pot]);
+
   return (
-    <section className={`table-stage ${density} status-${room.status}`} aria-label="Danka table">
+    <section
+      className={`table-stage ${density} status-${room.status} ${portrait ? 'is-portrait' : 'is-landscape'}`}
+      aria-label="Danka table"
+    >
       <div className="table-oval" aria-hidden="true">
         <span className="table-watermark">DANKA</span>
       </div>
-
-      {room.players.map((player, playerIndex) => {
-        const relativeIndex = (playerIndex - myIndex + total) % total;
-        if (relativeIndex === 0) return null;
-        return (
-          <OpponentCards
-            key={`cards-${player.id}`}
-            room={room}
-            player={player}
-            relativeIndex={relativeIndex}
-            total={total}
-          />
-        );
-      })}
 
       <PotCentre room={room} />
       {room.status === 'placeCut' && (
@@ -842,12 +1056,12 @@ function TableStage({ room, playerId, permissions, actions }) {
         <OneCardPanel room={room} permissions={permissions} actions={actions} />
       )}
 
-      <DealingOverlay room={room} myIndex={myIndex} />
-      <ChipFlight room={room} myIndex={myIndex} />
+      <DealingOverlay room={room} myIndex={myIndex} portrait={portrait} />
+      <ChipFlight room={room} myIndex={myIndex} portrait={portrait} />
+      <WinnerFlight room={room} myIndex={myIndex} portrait={portrait} wonAmount={wonAmount} />
 
       <TimedAnnouncement announcement={room.wellCutAnnouncement} eyebrow="Special sequence" className="announcement-wellcut" />
       <TimedAnnouncement announcement={room.oneCardModeAnnouncement} eyebrow="Single-card cycle" />
-      <TimedAnnouncement announcement={room.winnerAnnouncement} eyebrow="Cycle winner" className="announcement-winner" />
 
       <OwnCards room={room} me={me} />
 
@@ -862,6 +1076,8 @@ function TableStage({ room, playerId, permissions, actions }) {
           playerId={playerId}
           permissions={permissions}
           actions={actions}
+          portrait={portrait}
+          wonAmount={wonAmount}
         />
       ))}
     </section>
@@ -972,6 +1188,14 @@ function InfoDrawer({ room, playerId, tab, setTab, onClose, canEndSession, onEnd
 /* Banner copy                                                         */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Next-cycle pause (Nutan): small tables move fast, bigger tables
+ * get a beat longer to read everyone's revealed cards.
+ */
+function nextCycleDelayMs(room) {
+  return room.players.length > 3 ? 3000 : 2000;
+}
+
 function bannerText(room, playerId, permissions) {
   const me = room.players.find((p) => p.id === playerId);
   const current = room.players[room.turnIndex];
@@ -1011,10 +1235,24 @@ function bannerText(room, playerId, permissions) {
       if (me?.folded) return `You dropped this cycle. Waiting for ${current?.name || 'the next player'}.${single}`;
       return `Waiting for ${current?.name || 'the current player'} to act.${single}`;
     }
-    case 'roundOver':
+    case 'roundOver': {
+      // Winner announcement lives in the top banner (Nutan) so every
+      // player's revealed cards stay fully visible on the table.
+      const secs = nextCycleDelayMs(room) / 1000;
+      const winner = room.players.find((p) => p.id === room.winnerId);
+      const handName = room.lastCycleReveal?.winningHand?.name;
+      if (winner && handName) {
+        return winner.id === playerId
+          ? `You won with ${handName} — next cycle in ${secs} seconds.`
+          : `${winner.name} won with ${handName} — next cycle in ${secs} seconds.`;
+      }
+      if (room.winnerAnnouncement?.text) {
+        return `${room.winnerAnnouncement.text} — next cycle in ${secs} seconds.`;
+      }
       return permissions.canStartNextRound
-        ? 'You won the cycle. Dealing the next one in 2 seconds…'
-        : `Cycle complete. ${dealer?.name || 'The dealer'} deals the next cycle in 2 seconds.`;
+        ? `You won the cycle. Dealing the next one in ${secs} seconds…`
+        : `Cycle complete. ${dealer?.name || 'The dealer'} deals the next cycle in ${secs} seconds.`;
+    }
     case 'cycleBreak':
       return 'Round break. Request a fresh Place Cut, continue, or leave with settlement.';
     case 'sessionEnded':
@@ -1078,8 +1316,9 @@ export default function App() {
     try { return window.localStorage.getItem('danka.sound') !== 'off'; } catch { return true; }
   });
   const [drawerTab, setDrawerTab] = useState(null);
+  const portrait = usePortrait();
 
-  useDankaSound(room, soundOn);
+  useDankaSound(room, soundOn, playerId);
 
   // Capture the install prompt; only offered on home when the browser
   // supports it and Danka is not already running as an installed app.
@@ -1123,9 +1362,10 @@ export default function App() {
     wasMyTurnRef.current = isMyTurn;
   }, [room, playerId]);
 
-  // Next cycle deals automatically 2 seconds after a cycle ends
-  // (dealer's client triggers it; the Deal Next Cycle button still
-  // deals immediately). Once per completed cycle.
+  // Next cycle deals automatically after a pause — 2 seconds at
+  // tables of 3 or fewer, 3 seconds above that (dealer's client
+  // triggers it; the Deal Next Cycle button still deals
+  // immediately). Once per completed cycle.
   const autoDealKeyRef = useRef(null);
   useEffect(() => {
     if (!room || room.status !== 'roundOver') return undefined;
@@ -1136,7 +1376,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       autoDealKeyRef.current = key;
       danka.startNextRound();
-    }, 2000);
+    }, nextCycleDelayMs(room));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, playerId]);
@@ -1145,6 +1385,7 @@ export default function App() {
     setSoundOn((current) => {
       const next = !current;
       try { window.localStorage.setItem('danka.sound', next ? 'on' : 'off'); } catch { /* private mode */ }
+      if (next) playDankaSound('click', { force: true });
       return next;
     });
   }
@@ -1156,10 +1397,9 @@ export default function App() {
   if (!room && danka.rejoining) {
     return (
       <>
-      <RotateScreen />
       <main className="home rejoin-screen">
         <div className="home-topbar">
-          <ConnectionStatus connected={connected} />
+          <ConnectionStatus connected={connected} latencyMs={danka.latencyMs} />
           <SoundToggle soundOn={soundOn} onToggle={toggleSound} />
         </div>
         <section className="home-hero">
@@ -1182,9 +1422,9 @@ export default function App() {
   if (!room) {
     return (
       <>
-      <RotateScreen />
       <HomeScreen
         connected={connected}
+        latencyMs={danka.latencyMs}
         error={error}
         soundOn={soundOn}
         onToggleSound={toggleSound}
@@ -1227,12 +1467,11 @@ export default function App() {
 
   return (
     <>
-    <RotateScreen />
     <main className="room-shell">
       <header className="topbar">
         <div className="topbar-brand">
           <span className="topbar-wordmark">DANKA</span>
-          <ConnectionStatus connected={connected} />
+          <ConnectionStatus connected={connected} latencyMs={danka.latencyMs} />
         </div>
         <div className="topbar-centre" aria-label="Game progress">
           <span>{statusLabel(room.status)}</span>
@@ -1265,11 +1504,24 @@ export default function App() {
       </header>
 
       <div className="banner" role="status">
-        <p className="banner-main">{bannerText(room, playerId, permissions)}</p>
+        <p className={`banner-main${room.status === 'roundOver' ? ' is-winner-banner' : ''}`}>{bannerText(room, playerId, permissions)}</p>
         {room.sideReveal?.message && room.status === 'betting' && (
           <p className="banner-sub">{room.sideReveal.message}</p>
         )}
       </div>
+
+      {room.cycleTarget > 0 && atTable && (
+        <div
+          className="cycle-progress"
+          role="progressbar"
+          aria-label={`Cycle ${room.completedRounds} of ${room.cycleTarget}`}
+          aria-valuemin={0}
+          aria-valuemax={room.cycleTarget}
+          aria-valuenow={Math.min(room.completedRounds, room.cycleTarget)}
+        >
+          <span style={{ width: `${Math.min(100, (room.completedRounds / room.cycleTarget) * 100)}%` }} />
+        </div>
+      )}
 
       {error && (
         <div className="error-toast" role="alert">
@@ -1290,7 +1542,7 @@ export default function App() {
 
       {atTable && (
         <>
-          <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} />
+          <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} portrait={portrait} />
           <div className="dock-area">
             {room.lastActionMessage && (
               <p className="last-action" title={room.lastActionMessage}>{room.lastActionMessage}</p>
