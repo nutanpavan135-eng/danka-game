@@ -30,6 +30,7 @@ function clearSession() {
 
 export function useDankaRoom() {
   const [connected, setConnected] = useState(socket.connected);
+  const [latencyMs, setLatencyMs] = useState(null);
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState('');
   const [playerId, setPlayerId] = useState('');
@@ -98,9 +99,26 @@ export function useDankaRoom() {
         attemptRejoin(identityRef.current, { quiet: true });
       }
     };
-    const onDisconnect = () => setConnected(false);
+    const onDisconnect = () => { setConnected(false); setLatencyMs(null); };
+    // Connection quality: engine.io ping/pong latency, guarded so any
+    // socket.io internals change simply leaves the indicator hidden.
+    let onPong = null;
+    try {
+      const engine = socket.io?.engine;
+      if (engine?.on) {
+        onPong = (ms) => { if (Number.isFinite(ms)) setLatencyMs(Math.round(ms)); };
+        engine.on('pong', onPong);
+      }
+    } catch { /* indicator only */ }
+    const onVisibility = () => {
+      // Returning to the tab: reconnect immediately if needed and
+      // quietly reattach to the seat.
+      if (document.visibilityState === 'visible' && !socket.connected) connectSocket();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     const onRoomUpdated = (updatedRoom) => {
-      setError('');
+      // Keep a visible error until dismissed or the next action:
+      // clearing it here hid duplicate-tap rejections (7.0 lag fix).
       setRoom(updatedRoom);
       if (updatedRoom?.status === 'sessionEnded') clearSession();
     };
@@ -112,13 +130,28 @@ export function useDankaRoom() {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('roomUpdated', onRoomUpdated);
+      document.removeEventListener('visibilitychange', onVisibility);
+      try { socket.io?.engine?.off?.('pong', onPong); } catch { /* noop */ }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function emitAction(event, payload = {}, onSuccess) {
     setError('');
-    socket.emit(event, { roomCode, playerId, ...payload }, (response) => {
+    if (!socket.connected) {
+      setError('Connection lost — reconnecting. Your seat is kept; try again in a moment.');
+      connectSocket();
+      return;
+    }
+    const sentAt = performance.now();
+    // 8s ack timeout: a tap must never hang silently. The dock locks
+    // until the room update lands, so this cannot double-send.
+    socket.timeout(8000).emit(event, { roomCode, playerId, ...payload }, (timeoutError, response) => {
+      setLatencyMs(Math.round(performance.now() - sentAt));
+      if (timeoutError) {
+        setError('That took too long — the connection looks slow. Check the table before tapping again.');
+        return;
+      }
       if (!response?.success) {
         setError(response?.error || `Unable to complete ${event}.`);
         return;
@@ -130,7 +163,8 @@ export function useDankaRoom() {
 
   function createRoom({ playerName, startingCoins, cyclesPerRound }) {
     setError('');
-    socket.emit('createRoom', { playerName, startingCoins, cyclesPerRound }, (response) => {
+    socket.timeout(10000).emit('createRoom', { playerName, startingCoins, cyclesPerRound }, (timeoutError, response) => {
+      if (timeoutError) return setError('Creating the room timed out — check your connection and try again.');
       if (!response?.success) return setError(response?.error || 'Unable to create room.');
       adoptRoom(response, playerName);
     });
@@ -138,7 +172,8 @@ export function useDankaRoom() {
 
   function joinRoom({ roomCode: code, playerName }) {
     setError('');
-    socket.emit('joinRoom', { roomCode: code, playerName }, (response) => {
+    socket.timeout(10000).emit('joinRoom', { roomCode: code, playerName }, (timeoutError, response) => {
+      if (timeoutError) return setError('Joining timed out — check your connection and try again.');
       if (!response?.success) return setError(response?.error || 'Unable to join room.');
       adoptRoom(response, playerName);
     });
@@ -162,7 +197,8 @@ export function useDankaRoom() {
 
   function pickPlaceCutCard(deckIndex = null) {
     setError('');
-    socket.emit('pickPlaceCutCard', { roomCode, playerId, deckIndex }, (response) => {
+    socket.timeout(8000).emit('pickPlaceCutCard', { roomCode, playerId, deckIndex }, (timeoutError, response) => {
+      if (timeoutError) return setError('That pick took too long — check the table before tapping again.');
       if (!response?.success) return setError(response?.error || 'Unable to pick Place Cut card.');
     });
   }
@@ -182,7 +218,7 @@ export function useDankaRoom() {
   }
 
   return {
-    connected, room, roomCode, playerId, error, setError, rejoining, cancelRejoin,
+    connected, latencyMs, room, roomCode, playerId, error, setError, rejoining, cancelRejoin,
     createRoom, joinRoom, startNewGame, pickPlaceCutCard,
     startGame: () => emitAction('startGame'),
     runPlaceCut: () => emitAction('runPlaceCut'),
