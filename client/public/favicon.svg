@@ -1,21 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="115" fill="#0a0908"/>
-  <circle cx="256" cy="256" r="222" fill="none" stroke="#c9a45c" stroke-opacity="0.55" stroke-width="3"/>
-  <circle cx="256" cy="256" r="208" fill="none" stroke="#c9a45c" stroke-opacity="0.28" stroke-width="1.5"/>
-  <g font-family="Georgia, 'Times New Roman', serif" text-anchor="middle">
-    <g transform="rotate(-16 256 410)">
-      <rect x="86" y="168" width="170" height="240" rx="16" fill="#e9dcbf" stroke="#9a7a3c" stroke-width="2.5"/>
-      <rect x="96" y="178" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
-      <text x="147" y="322" font-size="104" fill="#211d18">&#9824;</text>
-    </g>
-    <g transform="rotate(16 256 410)">
-      <rect x="256" y="168" width="170" height="240" rx="16" fill="#e9dcbf" stroke="#9a7a3c" stroke-width="2.5"/>
-      <rect x="266" y="178" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
-      <text x="365" y="322" font-size="104" fill="#211d18">&#9830;</text>
-    </g>
-    <rect x="171" y="132" width="170" height="240" rx="16" fill="#fbf5e6" stroke="#9a7a3c" stroke-width="2.5"/>
-    <rect x="181" y="142" width="150" height="220" rx="12" fill="none" stroke="#9a7a3c" stroke-opacity="0.4" stroke-width="1.5"/>
-    <text x="256" y="292" font-size="104" fill="#9e2b25">&#9829;</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Danka">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#1d1712"/>
+      <stop offset="55%" stop-color="#100d0b"/>
+      <stop offset="100%" stop-color="#060505"/>
+    </radialGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf7e8"/>
+      <stop offset="100%" stop-color="#ece0c4"/>
+    </linearGradient>
+    <linearGradient id="faceSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6eeda"/>
+      <stop offset="100%" stop-color="#e4d5b6"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+    <path id="heart" d="M50 90 C20 64 4 46 4 28 C4 11 17 2 30 2 C40 2 47 8 50 17 C53 8 60 2 70 2 C83 2 96 11 96 28 C96 46 80 64 50 90 Z"/>
+    <path id="spade" d="M50 3 C66 26 92 42 92 60 C92 76 80 86 66 86 C58 86 52 82 50 76 C48 82 42 86 34 86 C20 86 8 76 8 60 C8 42 34 26 50 3 Z M45.5 74 C45 84 38 92 35 96 L65 96 C62 92 55 84 54.5 74 Z"/>
+    <path id="diamond" d="M50 2 L89 48 L50 94 L11 48 Z"/>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="228" fill="none" stroke="#c9a227" stroke-width="4.5"/>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#e6c86a" stroke-opacity="0.55" stroke-width="1.5"/>
+  <g transform="translate(143 271) rotate(-14)" filter="url(#shadow)">
+    <rect x="-90" y="-139" width="180" height="278" rx="14" fill="url(#faceSide)" stroke="#92701c" stroke-width="1.5"/>
+    <rect x="-82" y="-131" width="164" height="262" rx="9" fill="none" stroke="#aa8a3e" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="-30" y="-51" text-anchor="middle" dominant-baseline="central" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="112" fill="#b03a2e">Q</text>
+    <use href="#diamond" transform="translate(-30 56) scale(0.72) translate(-50 -48)" fill="#b03a2e"/>
   </g>
-  <path d="M256 434 l9 9 -9 9 -9 -9 Z" fill="none" stroke="#c9a45c" stroke-width="2"/>
+  <g transform="translate(369 271) rotate(14)" filter="url(#shadow)">
+    <rect x="-90" y="-139" width="180" height="278" rx="14" fill="url(#faceSide)" stroke="#92701c" stroke-width="1.5"/>
+    <rect x="-82" y="-131" width="164" height="262" rx="9" fill="none" stroke="#aa8a3e" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="30" y="-51" text-anchor="middle" dominant-baseline="central" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="112" fill="#b03a2e">K</text>
+    <use href="#heart" transform="translate(30 56) scale(0.72) translate(-50 -48)" fill="#b03a2e"/>
+  </g>
+  <g transform="translate(256 250)" filter="url(#shadow)">
+    <rect x="-90" y="-139" width="180" height="278" rx="14" fill="url(#face)" stroke="#92701c" stroke-width="1.5"/>
+    <rect x="-82" y="-131" width="164" height="262" rx="9" fill="none" stroke="#aa8a3e" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0" y="-51" text-anchor="middle" dominant-baseline="central" font-family="Georgia, 'Times New Roman', serif" font-weight="bold" font-size="112" fill="#1a1612">A</text>
+    <use href="#spade" transform="translate(0 56) scale(0.82) translate(-50 -48)" fill="#1a1612"/>
+  </g>
+  <polygon points="256,472 268,484 256,496 244,484" fill="#0a0908"/>
+  <polygon points="256,476 264,484 256,492 248,484" fill="none" stroke="#e6c86a" stroke-width="2"/>
 </svg>

@@ -1,1 +1,31 @@
-{"background_color": "#0a0908", "description": "A private card room for playing Danka online with friends.", "display": "standalone", "icons": [{"purpose": "any", "sizes": "192x192", "src": "/icon-192.png", "type": "image/png"}, {"purpose": "any", "sizes": "512x512", "src": "/icon-512.png", "type": "image/png"}, {"purpose": "maskable", "sizes": "512x512", "src": "/icon-maskable-512.png", "type": "image/png"}], "name": "Danka \u2014 Private Card Room", "orientation": "landscape", "scope": "/", "short_name": "Danka", "start_url": "/", "theme_color": "#0a0908"}
+{
+  "background_color": "#0a0908",
+  "description": "A private card room for playing Danka online with friends.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "name": "Danka \u2014 Private Card Room",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "Danka",
+  "start_url": "/",
+  "theme_color": "#0a0908"
+}
