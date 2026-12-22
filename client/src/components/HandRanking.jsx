@@ -35,6 +35,16 @@ export default function HandRanking({ compact = false }) {
       <p className="muted ranking-note">
         A-2-3 and Q-K-A are sequences; K-A-2 is not. Suit order ♠ › ♥ › ♦ › ♣.
       </p>
+      <div className="state-legend" aria-label="Card colour legend">
+        <span className="legend-item">
+          <span className="legend-swatch legend-silver" aria-hidden="true">D</span>
+          Silver — blind, cards unseen
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch legend-gold" aria-hidden="true">D</span>
+          Gold — open, cards seen
+        </span>
+      </div>
     </section>
   );
 }

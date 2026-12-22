@@ -1,10 +1,20 @@
+import { useEffect, useRef, useState } from 'react';
 import { getPermissions } from '../utils/buttonPermissions';
 
-function DockButton({ label, amount, variant = 'ghost', onClick }) {
+function DockButton({ label, amount, variant = 'ghost', onClick, pending, disabled }) {
   return (
-    <button type="button" className={`btn btn-${variant} dock-btn`} onClick={onClick}>
-      <span>{label}</span>
-      {amount != null && <span className="dock-amount" aria-label={`${amount} coins`}>{amount}</span>}
+    <button
+      type="button"
+      className={`btn btn-${variant} dock-btn${pending ? ' is-pending' : ''}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-busy={pending || undefined}
+    >
+      <span>{pending ? 'Sending…' : label}</span>
+      {amount != null && !pending && (
+        <span className="dock-amount" aria-label={`${amount} coins`}>{amount}</span>
+      )}
+      {pending && <span className="dock-spinner" aria-hidden="true" />}
     </button>
   );
 }
@@ -12,49 +22,70 @@ function DockButton({ label, amount, variant = 'ghost', onClick }) {
 /**
  * Shows only the actions the existing permission rules allow.
  * Permission semantics live in utils/buttonPermissions.js, unchanged.
+ *
+ * 7.0 tap-lag fix: the moment a button is tapped it shows a pressed /
+ * "Sending…" state and the whole dock locks until the server's room
+ * update lands (or a safety timeout), so a slow connection can never
+ * look like a dead button or queue duplicate taps.
  */
 export default function ActionDock({ room, playerId, actions }) {
   const p = getPermissions(room, playerId);
-  const buttons = [];
+  const [pendingKey, setPendingKey] = useState(null);
+  const roomRef = useRef(room);
+  const timerRef = useRef(null);
 
-  if (p.canSeeCards) {
-    buttons.push(<DockButton key="see" label="See Cards" variant="primary" onClick={actions.seeCards} />);
-  }
-  if (p.canBlindBet) {
-    buttons.push(<DockButton key="blind" label="Blind Bet" amount={1} onClick={actions.blindBet} />);
-  }
-  if (p.canCut) {
-    buttons.push(<DockButton key="cut" label="Cut" amount={1} variant="primary" onClick={actions.cut} />);
-  }
-  if (p.canOpenBet) {
-    buttons.push(<DockButton key="open" label="Open Bet" amount={2} variant="primary" onClick={actions.openBet} />);
-  }
-  if (p.canSide) {
-    buttons.push(<DockButton key="side" label="Ask Side" amount={2} onClick={actions.askSide} />);
-  }
-  if (p.canShow) {
-    buttons.push(<DockButton key="show" label="Show" amount={2} onClick={actions.askShow} />);
-  }
-  if (p.canDrop) {
-    buttons.push(<DockButton key="drop" label="Drop" variant="danger" onClick={actions.drop} />);
-  }
-  if (p.canStartNextRound) {
-    buttons.push(<DockButton key="deal" label="Deal Next Cycle" variant="primary" onClick={actions.startNextRound} />);
-  }
-  if (p.canRequestPlaceCut) {
-    buttons.push(<DockButton key="placecut" label="Request Place Cut" variant="primary" onClick={actions.requestPlaceCut} />);
-  }
-  if (p.canContinueSamePlayers) {
-    buttons.push(<DockButton key="continue" label="Continue Same Players" onClick={actions.continueSamePlayers} />);
-  }
-  if (p.canLeaveAtCycleBreak) {
-    buttons.push(<DockButton key="leave" label="Leave at Round Break" variant="danger" onClick={actions.leaveGameAtCycleBreak} />);
+  // Any fresh room state from the server clears the pending lock.
+  useEffect(() => {
+    if (roomRef.current !== room) {
+      roomRef.current = room;
+      setPendingKey(null);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    }
+  }, [room]);
+
+  useEffect(() => () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+  }, []);
+
+  function act(key, fn) {
+    return () => {
+      if (pendingKey) return;
+      setPendingKey(key);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      // Safety unlock: if no update arrives, let the player retry
+      // rather than leaving the dock locked forever.
+      timerRef.current = window.setTimeout(() => setPendingKey(null), 4000);
+      fn();
+    };
   }
 
-  if (!buttons.length) return null;
+  const defs = [];
+  if (p.canSeeCards) defs.push(['see', 'See Cards', null, 'primary', actions.seeCards]);
+  if (p.canBlindBet) defs.push(['blind', 'Blind Bet', 1, 'ghost', actions.blindBet]);
+  if (p.canCut) defs.push(['cut', 'Cut', 1, 'primary', actions.cut]);
+  if (p.canOpenBet) defs.push(['open', 'Open Bet', 2, 'primary', actions.openBet]);
+  if (p.canSide) defs.push(['side', 'Ask Side', 2, 'ghost', actions.askSide]);
+  if (p.canShow) defs.push(['show', 'Show', 2, 'ghost', actions.askShow]);
+  if (p.canDrop) defs.push(['drop', 'Drop', null, 'danger', actions.drop]);
+  if (p.canStartNextRound) defs.push(['deal', 'Deal Next Cycle', null, 'primary', actions.startNextRound]);
+  if (p.canRequestPlaceCut) defs.push(['placecut', 'Request Place Cut', null, 'primary', actions.requestPlaceCut]);
+  if (p.canContinueSamePlayers) defs.push(['continue', 'Continue Same Players', null, 'ghost', actions.continueSamePlayers]);
+  if (p.canLeaveAtCycleBreak) defs.push(['leave', 'Leave at Round Break', null, 'danger', actions.leaveGameAtCycleBreak]);
+
+  if (!defs.length) return null;
   return (
     <div className="action-dock" role="group" aria-label="Your actions">
-      {buttons}
+      {defs.map(([key, label, amount, variant, fn]) => (
+        <DockButton
+          key={key}
+          label={label}
+          amount={amount}
+          variant={variant}
+          onClick={act(key, fn)}
+          pending={pendingKey === key}
+          disabled={Boolean(pendingKey)}
+        />
+      ))}
     </div>
   );
 }
