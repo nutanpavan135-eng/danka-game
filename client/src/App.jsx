@@ -211,7 +211,8 @@ function HomeScreen({
   connected, latencyMs, error, soundOn, onToggleSound, musicOn, onToggleMusic,
   entryMode, setEntryMode, name, setName,
   startingCoins, setStartingCoins, cyclesPerRound, setCyclesPerRound,
-  joinCode, setJoinCode, onCreate, onJoin, installPrompt, onInstall,
+  joinCode, setJoinCode, onCreate, onJoin, onPlayComputer,
+  botCount, setBotCount, installPrompt, onInstall,
 }) {
   const nameReady = name.trim().length > 0;
   const [busy, setBusy] = useState(false);
@@ -254,6 +255,10 @@ function HomeScreen({
               <button type="button" className="entry-choice" onClick={() => { playDankaSound('click'); setEntryMode('join'); }}>
                 <span className="entry-choice-title">Join Room</span>
                 <span className="entry-choice-sub">Enter the room code your friend shared.</span>
+              </button>
+              <button type="button" className="entry-choice entry-choice-wide" onClick={() => { playDankaSound('click'); setEntryMode('computer'); }}>
+                <span className="entry-choice-title">Play with Computer</span>
+                <span className="entry-choice-sub">No friends around? Play against the computer.</span>
               </button>
             </div>
           </>
@@ -338,6 +343,35 @@ function HomeScreen({
           </form>
         )}
 
+        {entryMode === 'computer' && (
+          <form
+            className="entry-form"
+            onSubmit={(e) => { e.preventDefault(); if (nameReady) submit(onPlayComputer)(); }}
+          >
+            <button type="button" className="back-link" onClick={() => setEntryMode('choose')}>← Back</button>
+            <h2 className="panel-title">Play with Computer</h2>
+            <div className="field">
+              <label className="field-label" htmlFor="computer-name">Your name</label>
+              <input
+                id="computer-name"
+                className="text-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your name"
+                autoComplete="name"
+                maxLength={24}
+              />
+            </div>
+            <div className="field-row">
+              <Stepper label="Coins per person" value={startingCoins} setValue={setStartingCoins} min={1} max={100000} step={10} />
+              <Stepper label="Computer players" value={botCount} setValue={setBotCount} min={1} max={5} />
+            </div>
+            <button type="submit" className="btn btn-primary btn-wide" disabled={!nameReady || !connected || busy} aria-busy={busy || undefined}>
+              {busy ? 'Setting the table…' : 'Play with Computer'}
+            </button>
+          </form>
+        )}
+
         {error && <p className="error-message" role="alert">{error}</p>}
         {!connected && <p className="muted home-connecting">Connecting to the card room…</p>}
         {installPrompt && (
@@ -370,7 +404,9 @@ function PlayerList({ room, playerId, compact = false }) {
             {player.id === playerId && <span className="you-suffix">· You</span>}
           </span>
           {compact ? (
-            player.id === room.adminPlayerId && <span className="player-list-meta">Host</span>
+            (player.id === room.adminPlayerId || player.isBot) && (
+              <span className="player-list-meta">{player.id === room.adminPlayerId ? 'Host' : 'Computer'}</span>
+            )
           ) : (
             <span className="player-list-meta">
               {player.id === room.adminPlayerId
@@ -564,7 +600,7 @@ function useCountUp(target, from, awardId) {
 
 function SeatPod({
   room, player, playerIndex, relativeIndex, total, playerId, permissions, actions,
-  portrait = false, wonAmount = 0,
+  portrait = false, wonAmount = 0, chat = null,
 }) {
   const isMe = player.id === playerId;
   const isTurn = ['betting', 'chooseOneCardMode'].includes(room.status)
@@ -588,6 +624,11 @@ function SeatPod({
   const slotForCards = portrait ? portraitSlot(relativeIndex, total) : null;
   const content = (
     <>
+      {chat && (
+        <span className={`chat-bubble${pos.y < 26 && !isMe ? ' bubble-below' : ''}`} key={chat.id} role="status">
+          {chat.phrase}
+        </span>
+      )}
       {room.status === 'chooseSeat' && <span className="seat-number">Seat {playerIndex + 1}</span>}
       <span className="pod-main">
         <span className="avatar-wrap">
@@ -769,11 +810,11 @@ function PlaceCutPanel({ room, playerId, permissions, actions }) {
       <h2 className="centre-title">
         {myPick ? 'Your card is chosen' : 'Pick a face-down card'}
       </h2>
-      <p className="centre-sub">
-        {myPick?.card
-          ? <>You picked <strong className="gold-text">{cardText(myPick.card)}</strong>. Waiting for the others…</>
-          : 'Highest card chooses the first seat and becomes dealer.'}
-      </p>
+      {myPick?.card && (
+        <p className="centre-sub">
+          You picked <strong className="gold-text">{cardText(myPick.card)}</strong>
+        </p>
+      )}
       <div className="placecut-spread" role="group" aria-label="Face-down cards to pick from">
         {Array.from({ length: remaining }).map((_, index) => (
           <button
@@ -819,11 +860,6 @@ function ChooseSeatPanel({ room, playerId, permissions }) {
           ? 'You hold the highest card'
           : `${highest?.playerName || 'The highest card'} chooses a seat`}
       </h2>
-      <p className="centre-sub">
-        {permissions.canChooseSeat
-          ? 'Tap a seat on the table. You will become the dealer.'
-          : 'Seats are filled in card order from the chosen seat.'}
-      </p>
       <ol className="ranked-picks">
         {order.map((pick, index) => (
           <li key={pick.playerId} className={index === 0 ? 'is-top' : ''}>
@@ -850,11 +886,6 @@ function OneCardPanel({ room, permissions, actions }) {
           ? 'Highest card, or lowest?'
           : `Waiting for ${chooser?.name || 'the chooser'}`}
       </h2>
-      <p className="centre-sub">
-        {permissions.canChooseOneCardMode
-          ? 'You choose how this one-card cycle is won.'
-          : 'They are choosing whether the highest or lowest card wins.'}
-      </p>
       {permissions.canChooseOneCardMode && (
         <div className="onecard-choices">
           <button type="button" className="btn btn-primary" onClick={() => actions.chooseOneCardMode('highest')}>
@@ -1030,7 +1061,7 @@ function WinnerFlight({ room, myIndex, portrait = false, wonAmount = 0 }) {
 
 /* ------------------------- Table stage ---------------------------- */
 
-function TableStage({ room, playerId, permissions, actions, portrait = false }) {
+function TableStage({ room, playerId, permissions, actions, portrait = false, quickChats = {} }) {
   const total = room.players.length;
   const myIndex = Math.max(0, room.players.findIndex((p) => p.id === playerId));
   const me = room.players[myIndex];
@@ -1090,6 +1121,7 @@ function TableStage({ room, playerId, permissions, actions, portrait = false }) 
           actions={actions}
           portrait={portrait}
           wonAmount={wonAmount}
+          chat={quickChats[player.id] || null}
         />
       ))}
     </section>
@@ -1170,8 +1202,7 @@ function InfoDrawer({ room, playerId, tab, setTab, onClose, canEndSession, onEnd
               <h3 className="drawer-heading">At the table</h3>
               <PlayerList room={room} playerId={playerId} />
               <p className="muted drawer-note">
-                {statusLabel(room.status)} · {roundLabel(room.roundType, room.oneCardMode)} ·
-                {' '}Cycle {room.completedRounds}/{room.cycleTarget || '—'} · Pot {room.pot} coins
+                {statusLabel(room.status)} · {roundLabel(room.roundType, room.oneCardMode)} · Pot {room.pot}
               </p>
               {canEndSession && (
                 <div className="drawer-end-session">
@@ -1182,8 +1213,7 @@ function InfoDrawer({ room, playerId, tab, setTab, onClose, canEndSession, onEnd
                   >
                     End Session
                   </button>
-                  <p className="field-hint">Ends the game for everyone and generates the final settlement.</p>
-                </div>
+                  </div>
               )}
             </>
           )}
@@ -1214,43 +1244,31 @@ function bannerText(room, playerId, permissions) {
   const me = room.players.find((p) => p.id === playerId);
   const current = room.players[room.turnIndex];
   const highest = room.placeCut?.order?.[0];
-  const dealer = room.players[room.dealerIndex];
 
   switch (room.status) {
     case 'lobby':
       return ''; // the lobby speaks for itself: code, share, players, start
     case 'placeCut':
-      if (permissions.canPickPlaceCutCard) return 'Your pick: choose one face-down card.';
-      return me && room.placeCut?.picks?.some((p) => p.playerId === playerId)
-        ? 'Card picked. Waiting for the other players.'
-        : 'Waiting for players to pick their Place Cut cards.';
+      return permissions.canPickPlaceCutCard ? 'Pick a card' : 'Waiting…';
     case 'chooseSeat':
       return permissions.canChooseSeat
-        ? 'You picked the highest card — choose your seat and deal.'
-        : `Waiting for ${highest?.playerName || 'the highest card holder'} to choose a seat.`;
+        ? 'Choose your seat'
+        : `${highest?.playerName || 'Highest card'} chooses a seat`;
     case 'chooseOneCardMode':
       return permissions.canChooseOneCardMode
-        ? 'Single-card cycle: you choose Highest or Lowest.'
-        : `Waiting for ${current?.name || "the dealer's left"} to choose Highest or Lowest.`;
+        ? 'Highest or Lowest?'
+        : `Waiting for ${current?.name || "the dealer's left"}`;
     case 'betting': {
       const single = room.roundType === 'one'
-        ? ` ${room.oneCardMode === 'lowest' ? 'Lowest' : 'Highest'} card wins.`
+        ? ` · ${room.oneCardMode === 'lowest' ? 'Lowest' : 'Highest'} wins`
         : '';
-      if (current?.id === playerId) {
-        if (permissions.canCut) return `Your turn: Cut is required — stay blind while the others open.${single}`;
-        if (permissions.canSeeCards && permissions.canBlindBet) return `Your turn: See Cards, or Blind Bet.${single}`;
-        if (permissions.canOpenBet && permissions.canSide) return `Your turn: Open Bet, Ask Side, or Drop.${single}`;
-        if (permissions.canOpenBet && permissions.canShow) return `Your turn: Open Bet, Show, or Drop.${single}`;
-        if (permissions.canOpenBet) return `Your turn: Open Bet, or Drop.${single}`;
-        return `Your turn.${single}`;
-      }
-      if (me?.folded) return `You dropped this cycle. Waiting for ${current?.name || 'the next player'}.${single}`;
-      return `Waiting for ${current?.name || 'the current player'} to act.${single}`;
+      if (current?.id === playerId) return `Your turn${single}`;
+      if (me?.folded) return `Dropped · ${current?.name || ''} to act${single}`;
+      return `${current?.name || 'Player'} to act${single}`;
     }
     case 'roundOver': {
       // Winner announcement lives in the top banner (Nutan) so every
-      // player's revealed cards stay fully visible. No countdown:
-      // the dealer deals when ready (7.1, no auto-deal).
+      // player's revealed cards stay fully visible.
       const winner = room.players.find((p) => p.id === room.winnerId);
       const handName = room.lastCycleReveal?.winningHand?.name;
       if (winner && handName) {
@@ -1258,15 +1276,15 @@ function bannerText(room, playerId, permissions) {
           ? `You won with ${handName}.`
           : `${winner.name} won with ${handName}.`;
       }
-      if (room.winnerAnnouncement?.text) return room.winnerAnnouncement.text;
-      return permissions.canStartNextRound ? 'You won the cycle.' : 'Cycle complete.';
+      if (room.winnerAnnouncement?.text) return `${room.winnerAnnouncement.text}.`;
+      return 'Cycle complete.';
     }
     case 'cycleBreak':
-      return 'Round break.';
+      return 'Round break';
     case 'sessionEnded':
-      return 'Session ended. Final settlement is below.';
+      return 'Session ended';
     default:
-      return room.lastActionMessage || '';
+      return '';
   }
 }
 
@@ -1300,6 +1318,76 @@ function SessionEnded({ room, actions, onShowResult }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Quick chat (7.2) + settlement popup                                 */
+/* ------------------------------------------------------------------ */
+
+const QUICK_CHAT_PHRASES = [
+  'Nice!', 'Well played', 'Come on!', 'Show me',
+  'Too much!', "I'm out", 'One more cycle', 'Good game',
+];
+
+function QuickChat({ onSend }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="quick-chat">
+      {open && (
+        <div className="quick-chat-tray" role="group" aria-label="Quick chat phrases">
+          {QUICK_CHAT_PHRASES.map((phrase) => (
+            <button
+              key={phrase}
+              type="button"
+              className="quick-chat-phrase"
+              onClick={() => {
+                setOpen(false);
+                playDankaSound('quickChat');
+                onSend(phrase);
+              }}
+            >
+              {phrase}
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className={`quick-chat-fab${open ? ' is-open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={open ? 'Close quick chat' : 'Quick chat'}
+        title="Quick chat"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H9l-5 4.5V5.5Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="8.2" cy="9.5" r="1.15" fill="currentColor" />
+          <circle cx="12" cy="9.5" r="1.15" fill="currentColor" />
+          <circle cx="15.8" cy="9.5" r="1.15" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/** Settlement table as a popup for everyone at finish (7.2). */
+function SettlementPopup({ settlement, title = 'Settlement', onClose, closeLabel = 'Done' }) {
+  if (!settlement) return null;
+  return (
+    <div className="settlement-popup-root" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="settlement-popup-backdrop" aria-label="Close settlement" onClick={onClose} />
+      <section className="settlement-popup">
+        <p className="eyebrow">{title}</p>
+        <GoldRule />
+        <div className="settlement-popup-body">
+          <SettlementPanel settlement={settlement} heading="Who pays whom" />
+        </div>
+        <button type="button" className="btn btn-primary btn-wide" onClick={onClose}>
+          {closeLabel}
+        </button>
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* App                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -1320,6 +1408,7 @@ export default function App() {
   const [startingCoins, setStartingCoins] = useState(100);
   const [cyclesPerRound, setCyclesPerRound] = useState(20);
   const [joinCode, setJoinCode] = useState('');
+  const [botCount, setBotCount] = useState(4);
   const [soundOn, setSoundOn] = useState(() => {
     try { return window.localStorage.getItem('danka.sound') !== 'off'; } catch { return true; }
   });
@@ -1327,9 +1416,14 @@ export default function App() {
     try { return window.localStorage.getItem('danka.music') !== 'off'; } catch { return true; }
   });
   const [drawerTab, setDrawerTab] = useState(null);
+  const [dismissedSettlementId, setDismissedSettlementId] = useState(null);
   const portrait = usePortrait();
 
   useDankaSound(room, soundOn, playerId);
+
+  useEffect(() => {
+    if (danka.exitSettlement) setEntryMode('choose');
+  }, [danka.exitSettlement]);
   useDankaMusic(musicOn);
 
   // Capture the install prompt; only offered on home when the browser
@@ -1401,6 +1495,7 @@ export default function App() {
   if (!room && danka.rejoining) {
     return (
       <>
+      <SettlementPopup settlement={danka.exitSettlement} title="Your settlement" onClose={danka.dismissExitSettlement} />
       <main className="home rejoin-screen">
         <div className="home-topbar">
           <ConnectionStatus connected={connected} latencyMs={danka.latencyMs} />
@@ -1429,6 +1524,7 @@ export default function App() {
   if (!room) {
     return (
       <>
+      <SettlementPopup settlement={danka.exitSettlement} title="Your settlement" onClose={danka.dismissExitSettlement} />
       <HomeScreen
         connected={connected}
         latencyMs={danka.latencyMs}
@@ -1449,6 +1545,9 @@ export default function App() {
         setJoinCode={setJoinCode}
         onCreate={() => { rememberName(); danka.createRoom({ playerName: name.trim(), startingCoins, cyclesPerRound }); }}
         onJoin={() => { rememberName(); danka.joinRoom({ roomCode: joinCode.trim(), playerName: name.trim() }); }}
+        onPlayComputer={() => { rememberName(); danka.playWithComputer({ playerName: name.trim(), startingCoins, cyclesPerRound, botCount }); }}
+        botCount={botCount}
+        setBotCount={setBotCount}
         installPrompt={installPrompt}
         onInstall={handleInstall}
       />
@@ -1460,17 +1559,19 @@ export default function App() {
   const atTable = !['lobby', 'sessionEnded'].includes(room.status);
 
   function confirmEndSession() {
-    if (window.confirm('End the session for everyone and generate the final settlement?')) {
+    if (window.confirm('End the session for everyone?')) {
       danka.endSession();
     }
   }
 
   const actions = {
     ...danka,
-    leaveGameAtCycleBreak: () => {
-      if (window.confirm('Leave at this round break? Your settlement will be generated.')) {
-        danka.leaveGameAtCycleBreak();
+    exitGame: () => {
+      if (window.confirm('Exit now? Your settlement will be shown.')) {
+        danka.exitGame();
+        return true;
       }
+      return false;
     },
   };
 
@@ -1486,8 +1587,6 @@ export default function App() {
           <span>{statusLabel(room.status)}</span>
           <span className="topbar-sep" aria-hidden="true">·</span>
           <span>{roundLabel(room.roundType, room.oneCardMode)}</span>
-          <span className="topbar-sep" aria-hidden="true">·</span>
-          <span>Cycle {room.completedRounds}/{room.cycleTarget || '—'}</span>
           {room.specialQueue?.length > 0 && (
             <>
               <span className="topbar-sep" aria-hidden="true">·</span>
@@ -1524,14 +1623,15 @@ export default function App() {
 
       {room.cycleTarget > 0 && atTable && (
         <div
-          className="cycle-progress"
-          role="progressbar"
+          className="cycle-counter"
+          role="status"
           aria-label={`Cycle ${room.completedRounds} of ${room.cycleTarget}`}
-          aria-valuemin={0}
-          aria-valuemax={room.cycleTarget}
-          aria-valuenow={Math.min(room.completedRounds, room.cycleTarget)}
+          title={`Cycle ${room.completedRounds} of ${room.cycleTarget}`}
         >
-          <span style={{ width: `${Math.min(100, (room.completedRounds / room.cycleTarget) * 100)}%` }} />
+          <span className="cycle-counter-value">
+            {room.completedRounds}<span className="cycle-counter-total">/{room.cycleTarget}</span>
+          </span>
+          <span className="cycle-counter-label">Cycle</span>
         </div>
       )}
 
@@ -1554,12 +1654,11 @@ export default function App() {
 
       {atTable && (
         <>
-          <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} portrait={portrait} />
+          <TableStage room={room} playerId={playerId} permissions={permissions} actions={actions} portrait={portrait} quickChats={danka.quickChats} />
+          <QuickChat onSend={danka.sendQuickChat} />
           <div className="dock-area">
-            {room.lastActionMessage && (
-              <p className="last-action" title={room.lastActionMessage.replace('deals automatically', 'deals when ready')}>
-                {room.lastActionMessage.replace('deals automatically', 'deals when ready')}
-              </p>
+            {room.lastActionMessage && room.status === 'betting' && (
+              <p className="last-action">{room.lastActionMessage}</p>
             )}
             <ActionDock room={room} playerId={playerId} actions={actions} viewingDelayMs={nextCycleDelayMs(room)} />
           </div>
@@ -1568,6 +1667,15 @@ export default function App() {
 
       {room.status === 'sessionEnded' && (
         <SessionEnded room={room} actions={actions} onShowResult={() => setDrawerTab('result')} />
+      )}
+
+      {room.status === 'sessionEnded' && room.settlement
+        && dismissedSettlementId !== (room.settlement.id || 'final') && (
+        <SettlementPopup
+          settlement={room.settlement}
+          title="Final settlement"
+          onClose={() => setDismissedSettlementId(room.settlement.id || 'final')}
+        />
       )}
 
       <InfoDrawer
