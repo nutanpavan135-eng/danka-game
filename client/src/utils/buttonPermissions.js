@@ -62,8 +62,12 @@ export function getPermissions(room, playerId) {
     canRequestPlaceCut: room.status === 'cycleBreak',
     canContinueSamePlayers: room.status === 'cycleBreak' && isAdmin,
     canLeaveAtCycleBreak: room.status === 'cycleBreak',
-    // 7.2: exit once a cycle is complete, never mid-cycle.
-    canExitGame: ['roundOver', 'cycleBreak'].includes(room.status),
-    canEndSession: isAdmin && ['lobby', 'cycleBreak', 'roundOver'].includes(room.status),
+    // 7.2.1 (Nutan correction): Exit only once ALL cycles set at
+    // room creation are complete (cycleBreak) — never after an
+    // individual cycle, never mid-session.
+    canExitGame: room.status === 'cycleBreak',
+    // Host End Session (pre-7.2 control, Players panel): lobby or
+    // all-cycles-complete only, so it cannot end things mid-session.
+    canEndSession: isAdmin && ['lobby', 'cycleBreak'].includes(room.status),
   };
 }
