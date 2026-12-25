@@ -39,6 +39,8 @@ import { useEffect, useRef } from 'react';
  *     onClick={() => playDankaSound('click')}
  *   Names: 'click' | 'deal' | 'flip' | 'chip' | 'pot' | 'drop' | 'turn'
  *          | 'win' | 'lose' | 'shuffle' | 'wellCut' | 'oneCard'
+ *          | 'blindBet' | 'openBet' | 'askSide' | 'show' | 'cut'
+ *          | 'quickChat'  (7.2: a distinct sound per action)
  *   Aliases: 'button'->click, 'seeCards'->flip, 'coin'->chip,
  *            'chipStack'->pot, 'winner'->win.
  *   options: { delay = 0 (seconds), gain = 1 (0..1 scale),
@@ -64,6 +66,7 @@ import { useEffect, useRef } from 'react';
 export const DANKA_SOUND_NAMES = [
   'click', 'deal', 'flip', 'chip', 'pot', 'drop',
   'turn', 'win', 'lose', 'shuffle', 'wellCut', 'oneCard',
+  'blindBet', 'openBet', 'askSide', 'show', 'cut', 'quickChat',
 ];
 
 const ALIASES = {
@@ -88,6 +91,12 @@ const THROTTLE_MS = {
   wellCut: 1200,
   oneCard: 900,
   pot: 350,
+  blindBet: 160,
+  openBet: 160,
+  askSide: 300,
+  show: 400,
+  cut: 300,
+  quickChat: 250,
 };
 
 /* ------------------------------------------------------------------ */
@@ -451,6 +460,52 @@ const SOUNDS = {
     });
   },
 
+  /* --- 7.2: one distinct sound per action --- */
+
+  blindBet({ delay, gain }) {
+    // One silver chip, low and quiet — betting in the dark.
+    chipClink(delay, 0.11 * gain, rand(1750, 2050));
+    feltThud(delay + 0.02, 0.07 * gain);
+  },
+
+  openBet({ delay, gain }) {
+    // Two gold chips, brighter and confident.
+    chipClink(delay, 0.13 * gain, rand(2600, 3000));
+    chipClink(delay + 0.09, 0.12 * gain, rand(2900, 3300));
+    feltThud(delay + 0.1, 0.06 * gain);
+  },
+
+  askSide({ delay, gain }) {
+    // A challenge: two rising bells over a chip.
+    bell(880, delay, 0.07 * gain, 0.55);
+    bell(1174.66, delay + 0.11, 0.075 * gain, 0.65);
+    chipClink(delay + 0.05, 0.09 * gain, rand(2400, 2800));
+  },
+
+  show({ delay, gain }) {
+    // Cards turned face-up for the reveal, then a held bell.
+    cardFlip(delay, 0.13 * gain);
+    cardFlip(delay + 0.12, 0.11 * gain);
+    bell(1046.5, delay + 0.24, 0.08 * gain, 0.9);
+  },
+
+  cut({ delay, gain }) {
+    // A blade of a card slide ending in a single chip.
+    noise({
+      delay, duration: 0.16, from: 3400, to: 900, q: 1.4,
+      gain: 0.1 * gain, attack: 0.015,
+    });
+    chipClink(delay + 0.14, 0.1 * gain, rand(2200, 2600));
+  },
+
+  quickChat({ delay, gain }) {
+    // Soft pop, like a speech bubble landing.
+    tone({
+      delay, duration: 0.09, freq: 620, freqEnd: 980, type: 'sine',
+      gain: 0.045 * gain, attack: 0.006, reverbAmount: 0.2,
+    });
+  },
+
   oneCard({ delay, gain }) {
     cardFlip(delay, 0.11 * gain);
     bell(1046.5, delay + 0.14, 0.075 * gain, 0.8);
@@ -520,6 +575,9 @@ function snapshot(room) {
     foldedIds: players.filter((p) => p.folded).map((p) => p.id),
     sawIds: players.filter((p) => p.sawCards).map((p) => p.id),
     placeCutPicks: room.placeCut?.picks?.length || 0,
+    lastActionId: room.lastAction?.id || null,
+    lastActionType: room.lastAction?.type || null,
+    lastActionPlayerId: room.lastAction?.playerId || null,
   };
 }
 
@@ -578,6 +636,17 @@ export function useDankaSound(room, enabled, playerIdOrOptions) {
       && next.status === 'betting'
       && next.turnPlayerId === me
       && prev.turnPlayerId !== me;
+    // 7.2: the server tags each action; play its distinct sound.
+    // My own tap already played it instantly in the dock, so skip
+    // the echo. ACTION_SOUND maps server type -> sound name.
+    const ACTION_SOUND = {
+      blindBet: 'blindBet', openBet: 'openBet', side: 'askSide',
+      drop: 'drop', show: 'show', cut: 'cut', seeCards: 'flip',
+    };
+    const newAction = Boolean(next.lastActionId)
+      && next.lastActionId !== prev.lastActionId
+      ? ACTION_SOUND[next.lastActionType] : null;
+    const actionSound = newAction && next.lastActionPlayerId !== me ? newAction : null;
 
     // A winner announcement ends the cycle: it outranks everything else
     // in the same update (pot reset, reveal, turn move). A last drop
@@ -585,7 +654,11 @@ export function useDankaSound(room, enabled, playerIdOrOptions) {
     if (newWinner) {
       const winnerId = room.winnerAnnouncement?.winnerId || room.winnerId || null;
       const result = me && winnerId && winnerId !== me ? 'lose' : 'win';
-      if (newlyFolded.length > 0) {
+      if (actionSound) {
+        // Show / Side / Drop that ended the cycle speaks first.
+        playDankaSound(actionSound);
+        playDankaSound(result, { delay: 0.45 });
+      } else if (newlyFolded.length > 0 && next.lastActionPlayerId !== me) {
         playDankaSound('drop');
         playDankaSound(result, { delay: 0.4 });
       } else {
@@ -633,15 +706,19 @@ export function useDankaSound(room, enabled, playerIdOrOptions) {
     }
 
     let turnDelay = 0;
-    if (next.status === 'betting' && potDelta > 0) {
+    if (actionSound && next.status === 'betting') {
+      playDankaSound(actionSound);
+      turnDelay = Math.max(turnDelay, 0.36);
+    }
+    if (!newAction && next.status === 'betting' && potDelta > 0) {
       playDankaSound('chip', { amount: potDelta });
       turnDelay = Math.max(turnDelay, 0.32);
     }
-    if (newlyFolded.length > 0 && next.status === 'betting') {
+    if (!newAction && newlyFolded.length > 0 && next.status === 'betting') {
       playDankaSound('drop');
       turnDelay = Math.max(turnDelay, 0.42);
     }
-    if (newlySaw.length > 0 && next.status === 'betting') {
+    if (!newAction && newlySaw.length > 0 && next.status === 'betting') {
       // Own cards opening is the full flip; someone else opening (or a
       // Cut opening the table) is the same gesture, softer.
       const mine = me && newlySaw.includes(me);

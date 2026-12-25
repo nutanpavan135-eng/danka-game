@@ -36,6 +36,9 @@ export function useDankaRoom() {
   const [playerId, setPlayerId] = useState('');
   const [error, setError] = useState('');
   const [rejoining, setRejoining] = useState(() => readSession()?.roomCode || '');
+  const [quickChats, setQuickChats] = useState({});
+  const [exitSettlement, setExitSettlement] = useState(null);
+  const chatTimersRef = useRef({});
   const identityRef = useRef({ roomCode: '', playerId: '', name: '' });
   const rejoinAttemptedRef = useRef(false);
 
@@ -116,6 +119,19 @@ export function useDankaRoom() {
       if (document.visibilityState === 'visible' && !socket.connected) connectSocket();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    const onQuickChat = (chat) => {
+      if (!chat?.playerId || !chat?.phrase) return;
+      setQuickChats((current) => ({ ...current, [chat.playerId]: chat }));
+      window.clearTimeout(chatTimersRef.current[chat.playerId]);
+      chatTimersRef.current[chat.playerId] = window.setTimeout(() => {
+        setQuickChats((current) => {
+          if (current[chat.playerId]?.id !== chat.id) return current;
+          const next = { ...current };
+          delete next[chat.playerId];
+          return next;
+        });
+      }, 3200);
+    };
     const onRoomUpdated = (updatedRoom) => {
       // Keep a visible error until dismissed or the next action:
       // clearing it here hid duplicate-tap rejections (7.0 lag fix).
@@ -125,11 +141,13 @@ export function useDankaRoom() {
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('roomUpdated', onRoomUpdated);
+    socket.on('quickChat', onQuickChat);
     if (socket.connected) onConnect();
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('roomUpdated', onRoomUpdated);
+      socket.off('quickChat', onQuickChat);
       document.removeEventListener('visibilitychange', onVisibility);
       try { socket.io?.engine?.off?.('pong', onPong); } catch { /* noop */ }
     };
@@ -179,6 +197,15 @@ export function useDankaRoom() {
     });
   }
 
+  function playWithComputer({ playerName, startingCoins, cyclesPerRound, botCount }) {
+    setError('');
+    socket.timeout(10000).emit('playWithComputer', { playerName, startingCoins, cyclesPerRound, botCount }, (timeoutError, response) => {
+      if (timeoutError) return setError('Starting the computer table timed out — check your connection and try again.');
+      if (!response?.success) return setError(response?.error || 'Unable to start computer table.');
+      adoptRoom(response, playerName);
+    });
+  }
+
   function cancelRejoin() {
     clearSession();
     identityRef.current = { roomCode: '', playerId: '', name: identityRef.current.name };
@@ -203,14 +230,40 @@ export function useDankaRoom() {
     });
   }
 
-  function leaveGameAtCycleBreak() {
-    emitAction('leaveGameAtCycleBreak', {}, () => {
+  // 7.2: exit after a completed cycle. The server returns the
+  // settlement snapshot; it pops up over the home screen.
+  function exitGame() {
+    emitAction('exitGame', {}, (response) => {
       clearSession();
       identityRef.current = { roomCode: '', playerId: '', name: identityRef.current.name };
       setRoom(null);
       setRoomCode('');
       setPlayerId('');
+      setQuickChats({});
+      if (response?.settlement) setExitSettlement(response.settlement);
     });
+  }
+
+  function sendQuickChat(phrase) {
+    if (!socket.connected || !roomCode || !playerId) return;
+    const chat = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      playerId,
+      phrase,
+    };
+    // Optimistic bubble on my own board; the server echo replaces it
+    // with the same id, so there is no flicker or duplicate.
+    setQuickChats((current) => ({ ...current, [playerId]: chat }));
+    window.clearTimeout(chatTimersRef.current[playerId]);
+    chatTimersRef.current[playerId] = window.setTimeout(() => {
+      setQuickChats((current) => {
+        if (current[playerId]?.id !== chat.id) return current;
+        const next = { ...current };
+        delete next[playerId];
+        return next;
+      });
+    }, 3200);
+    socket.emit('quickChat', { roomCode, playerId, phrase, chatId: chat.id });
   }
 
   function endSession() {
@@ -219,7 +272,7 @@ export function useDankaRoom() {
 
   return {
     connected, latencyMs, room, roomCode, playerId, error, setError, rejoining, cancelRejoin,
-    createRoom, joinRoom, startNewGame, pickPlaceCutCard,
+    createRoom, joinRoom, playWithComputer, startNewGame, pickPlaceCutCard,
     startGame: () => emitAction('startGame'),
     runPlaceCut: () => emitAction('runPlaceCut'),
     chooseSeat: (seatIndex) => emitAction('chooseSeat', { seatIndex }),
@@ -234,7 +287,12 @@ export function useDankaRoom() {
     chooseOneCardMode: (mode) => emitAction('chooseOneCardMode', { mode }),
     requestPlaceCut: () => emitAction('requestPlaceCut'),
     continueSamePlayers: () => emitAction('continueSamePlayers'),
-    leaveGameAtCycleBreak,
+    exitGame,
+    leaveGameAtCycleBreak: exitGame,
+    quickChats,
+    sendQuickChat,
+    exitSettlement,
+    dismissExitSettlement: () => setExitSettlement(null),
     endSession,
   };
 }
