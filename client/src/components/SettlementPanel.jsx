@@ -1,5 +1,5 @@
-export default function SettlementPanel({ room, heading = 'Settlement' }) {
-  const settlement = room?.settlement;
+export default function SettlementPanel({ room, settlement: settlementProp, heading = 'Settlement' }) {
+  const settlement = settlementProp || room?.settlement;
   if (!settlement) return null;
   return (
     <section className="settlement" aria-label={heading}>
@@ -9,7 +9,7 @@ export default function SettlementPanel({ room, heading = 'Settlement' }) {
           <li key={r.playerId}>
             <span>{r.name}</span>
             <strong className={r.net >= 0 ? 'net-positive' : 'net-negative'}>
-              {r.net >= 0 ? '+' : ''}{r.net} coins
+              {r.net >= 0 ? '+' : ''}{r.net} <span className="coin-symbol" aria-hidden="true" />
             </strong>
           </li>
         ))}
@@ -22,7 +22,7 @@ export default function SettlementPanel({ room, heading = 'Settlement' }) {
           {settlement.payments.map((p, i) => (
             <li key={`${p.from}-${p.to}-${i}`}>
               <span>{p.from} <span className="gold-arrow" aria-hidden="true">→</span> {p.to}</span>
-              <strong>{p.amount} coins</strong>
+              <strong>{p.amount} <span className="coin-symbol" aria-hidden="true" /></strong>
             </li>
           ))}
         </ul>
