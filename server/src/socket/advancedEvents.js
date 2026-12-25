@@ -114,8 +114,9 @@ function registerAdvancedEvents(io, socket) {
     broadcastPrivateRoomState(io, room);
   });
 
-  // 7.2: exit after a completed cycle (roundOver) or at the round
-  // break (cycleBreak) — never mid-cycle. Settlement is snapshotted
+  // 7.2.1 (Nutan correction): exit ONLY once all cycles set at room
+  // creation are complete (cycleBreak) — not after each cycle and
+  // never mid-session. Settlement is snapshotted
   // including the leaver; remaining players' startCoins reset to
   // current so their later settlement balances among themselves.
   // The table stays in the same state: the dealer can still deal,
@@ -124,8 +125,8 @@ function registerAdvancedEvents(io, socket) {
     const room = rooms.get(String(roomCode || "").trim());
     if (!room) return callback?.({ success: false, error: "Room not found. The server may have restarted and this room expired. Please create a new room." });
     attachSocketToPlayer(room, socket, playerId);
-    if (!["roundOver", "cycleBreak"].includes(room.status)) {
-      return callback?.({ success: false, error: "You can exit after the cycle finishes." });
+    if (room.status !== "cycleBreak") {
+      return callback?.({ success: false, error: "Exit is available once all cycles are complete." });
     }
     const idx = room.players.findIndex((p) => p.socketId === socket.id);
     if (idx === -1) return callback?.({ success: false, error: "Player not found." });
@@ -155,9 +156,9 @@ function registerAdvancedEvents(io, socket) {
     if (!room) return callback?.({ success: false, error: "Room not found. The server may have restarted and this room expired. Please create a new room." });
     attachSocketToPlayer(room, socket, playerId);
     if (playerId !== room.adminPlayerId) return callback?.({ success: false, error: "Only admin can end session." });
-    const safeEndStatuses = ["lobby", "cycleBreak", "roundOver"];
+    const safeEndStatuses = ["lobby", "cycleBreak"];
     if (!safeEndStatuses.includes(room.status)) {
-      return callback?.({ success: false, error: "End Session is available only after the current cycle is finished." });
+      return callback?.({ success: false, error: "End Session is available once all cycles are complete." });
     }
     room.status = "sessionEnded";
     room.settlement = { ...calculateSettlement(room.players), id: Date.now(), reason: "sessionEnded" };
