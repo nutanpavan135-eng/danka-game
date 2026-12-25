@@ -15,6 +15,8 @@ const EVENTS = {
   REQUEST_PLACE_CUT: "requestPlaceCut",
   CONTINUE_SAME_PLAYERS: "continueSamePlayers",
   LEAVE_GAME_AT_CYCLE_BREAK: "leaveGameAtCycleBreak",
+  EXIT_GAME: "exitGame",
+  QUICK_CHAT: "quickChat",
   END_SESSION: "endSession",
   ROOM_UPDATED: "roomUpdated",
   ERROR_MESSAGE: "errorMessage",
