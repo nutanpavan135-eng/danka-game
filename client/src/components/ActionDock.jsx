@@ -42,9 +42,9 @@ function DockButton({ label, amount, variant = 'ghost', onClick, pending, disabl
  *   Blind: Drop · See Cards · Blind Bet
  *   Seen:  Drop · Open Bet · Ask Side (or Show with two left)
  *   Cut required: Drop · Cut
- * Cycle end: Exit left, Deal Next Cycle centre (dealer); everyone
- * else gets the waiting line plus Exit. Round break: Exit ·
- * Request Place Cut · Continue.
+ * Cycle end: Deal Next Cycle (dealer); everyone else gets the
+ * waiting line. NO Exit here (7.2.1): Exit appears only once all
+ * cycles are complete — then Exit · Request Place Cut · Continue.
  *
  * Tap feedback: pressed state + the action's own sound fire on the
  * tap, the dock locks until the server update lands (or a safety
@@ -113,7 +113,6 @@ export default function ActionDock({ room, playerId, actions, viewingDelayMs = 2
     if (p.canSide) defs.push(['side', 'Ask Side', 2, 'ghost', actions.askSide]);
     if (p.canShow) defs.push(['show', 'Show', 2, 'ghost', actions.askShow]);
   } else if (room.status === 'roundOver') {
-    if (exitDef) defs.push(exitDef);
     if (p.canStartNextRound) {
       const waiting = dealWaitMs > 0;
       defs.push(['deal',
