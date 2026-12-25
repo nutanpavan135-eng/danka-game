@@ -1280,7 +1280,7 @@ function bannerText(room, playerId, permissions) {
       return 'Cycle complete.';
     }
     case 'cycleBreak':
-      return 'Round break';
+      return 'All cycles complete';
     case 'sessionEnded':
       return 'Session ended';
     default:
@@ -1621,19 +1621,29 @@ export default function App() {
       </div>
       )}
 
-      {room.cycleTarget > 0 && atTable && (
+      {room.cycleTarget > 0 && atTable && (() => {
+        // Show the cycle being played, not cycles already finished:
+        // during cycle 1 this reads 1/20, not 0/20 (7.2.1). At the
+        // final break it reads target/target.
+        const inCycle = ['betting', 'chooseOneCardMode'].includes(room.status);
+        const displayCycle = Math.min(
+          room.cycleTarget,
+          Math.max(1, room.completedRounds + (inCycle ? 1 : 0)),
+        );
+        return (
         <div
           className="cycle-counter"
           role="status"
-          aria-label={`Cycle ${room.completedRounds} of ${room.cycleTarget}`}
-          title={`Cycle ${room.completedRounds} of ${room.cycleTarget}`}
+          aria-label={`Cycle ${displayCycle} of ${room.cycleTarget}`}
+          title={`Cycle ${displayCycle} of ${room.cycleTarget}`}
         >
           <span className="cycle-counter-value">
-            {room.completedRounds}<span className="cycle-counter-total">/{room.cycleTarget}</span>
+            {displayCycle}<span className="cycle-counter-total">/{room.cycleTarget}</span>
           </span>
           <span className="cycle-counter-label">Cycle</span>
         </div>
-      )}
+        );
+      })()}
 
       {error && (
         <div className="error-toast" role="alert">
@@ -1669,7 +1679,7 @@ export default function App() {
         <SessionEnded room={room} actions={actions} onShowResult={() => setDrawerTab('result')} />
       )}
 
-      {room.status === 'sessionEnded' && room.settlement
+      {['sessionEnded', 'cycleBreak'].includes(room.status) && room.settlement
         && dismissedSettlementId !== (room.settlement.id || 'final') && (
         <SettlementPopup
           settlement={room.settlement}
