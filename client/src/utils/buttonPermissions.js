@@ -62,6 +62,8 @@ export function getPermissions(room, playerId) {
     canRequestPlaceCut: room.status === 'cycleBreak',
     canContinueSamePlayers: room.status === 'cycleBreak' && isAdmin,
     canLeaveAtCycleBreak: room.status === 'cycleBreak',
+    // 7.2: exit once a cycle is complete, never mid-cycle.
+    canExitGame: ['roundOver', 'cycleBreak'].includes(room.status),
     canEndSession: isAdmin && ['lobby', 'cycleBreak', 'roundOver'].includes(room.status),
   };
 }
