@@ -1,6 +1,7 @@
 const { calculateCycleTarget } = require("../rooms/roomHelpers");
 const { evaluateHand, compareScores } = require("./handEvaluator");
 const { createDeck, shuffleDeck, cardsPerPlayer } = require("./cards");
+const { calculateSettlement } = require("./settlement");
 
 function prepareNextRoundType(room) {
   room.roundType = room.specialQueue.length > 0 ? room.specialQueue.shift() : "three";
@@ -154,8 +155,13 @@ function completeRound(room, winner, message) {
   const specialMustContinue = room.specialQueue.length > 0 || room.roundType === "four" || room.roundType === "two";
 
   if (room.completedRounds >= room.cycleTarget && !specialMustContinue) {
+    // All cycles set at room creation are complete (a queued Well
+    // Cut sequence drains first, so this can land past the target).
+    // Snapshot settlement so the popup shows for everyone; Exit
+    // becomes available only now (7.2.1).
     room.status = "cycleBreak";
-    room.lastActionMessage = `${handMessage}${dankaBonusMessage} Round break.`;
+    room.settlement = { ...calculateSettlement(room.players), id: Date.now(), reason: "allCyclesComplete" };
+    room.lastActionMessage = `${handMessage}${dankaBonusMessage} All cycles complete.`;
   } else {
     room.status = "roundOver";
     room.placeCutCards = [];
@@ -201,6 +207,7 @@ function prepareFreshCycle(room, message = "Fresh round started.") {
   room.wellCutAnnouncement = null;
   room.winnerAnnouncement = null;
   room.cashAward = null;
+  room.settlement = null;
   room.placeCutCards = [];
   room.players = room.players.map((p) => ({ ...p, startCoins: p.coins, cards: [], sawCards: false, folded: false, status: "Waiting to Pick", seat: "Unassigned", cutLockTurns: 0 }));
   room.placeCutDeck = shuffleDeck(createDeck());
