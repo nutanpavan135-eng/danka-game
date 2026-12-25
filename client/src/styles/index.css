@@ -1275,7 +1275,9 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
   gap: 10px;
   flex-wrap: wrap;
 }
-.dock-btn { min-width: 118px; padding: 13px 18px; }
+/* Long final-break labels (Request Place Cut / Continue Same
+   Players) wrap inside the pill instead of overflowing it (7.2.1). */
+.dock-btn { min-width: 118px; padding: 13px 18px; white-space: normal; text-align: center; line-height: 1.3; }
 .dock-amount {
   display: inline-grid;
   place-items: center;
@@ -2731,7 +2733,7 @@ button.seat-pod.is-away:disabled { opacity: 0.55; }
 /* Play with Computer entry spans the home choices */
 .entry-choice-wide { grid-column: 1 / -1; }
 @media (orientation: portrait) {
-  .dock-btn { font-size: 11.5px; letter-spacing: 0.06em; padding: 14px 6px; gap: 6px; white-space: nowrap; }
+  .dock-btn { font-size: 11.5px; letter-spacing: 0.06em; padding: 14px 6px; gap: 6px; white-space: normal; line-height: 1.3; }
   .dock-amount { padding: 2px 7px 2px 4px; font-size: 11.5px; }
   .quick-chat-tray { gap: 6px; padding: 8px; }
   .quick-chat-phrase { padding: 8px 10px; font-size: 12.5px; }
