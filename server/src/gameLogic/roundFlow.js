@@ -2,8 +2,6 @@ const { calculateCycleTarget } = require("../rooms/roomHelpers");
 const { evaluateHand, compareScores } = require("./handEvaluator");
 const { createDeck, shuffleDeck, cardsPerPlayer } = require("./cards");
 
-const NEXT_CYCLE_DISCUSSION_MS = 6000;
-
 function prepareNextRoundType(room) {
   room.roundType = room.specialQueue.length > 0 ? room.specialQueue.shift() : "three";
 }
@@ -35,7 +33,7 @@ function prepareOneCardModeChoice(room, message) {
     status: p.id === chooser?.id ? "Choose Highest/Lowest" : "Waiting for Single Card Mode",
     cutLockTurns: 0,
   }));
-  room.lastActionMessage = `${message} ${chooser?.name || "Dealer's left-side player"} must confirm whether Highest Card Wins or Lowest Card Wins before the single-card cycle is dealt.`;
+  room.lastActionMessage = `${chooser?.name || "Dealer's left"} chooses Highest or Lowest.`;
 }
 
 
@@ -66,9 +64,7 @@ function applyDankaBonus(room, winner, winningHand) {
     }
   });
   winner.coins += totalBonus;
-  return isAceDanka
-    ? ` Ace Danka bonus applied: each other player pays ${bonusEach} coins.`
-    : ` Danka bonus applied: each other player pays ${bonusEach} coins.`;
+  return isAceDanka ? ` Ace Danka bonus +${bonusEach} each.` : ` Danka bonus +${bonusEach} each.`;
 }
 
 
@@ -78,7 +74,6 @@ function dealCardsDirectly(room, message = "Dealer deals automatically.") {
   room.sideReveal = null;
   room.revealed = false;
   room.winnerAnnouncement = null;
-  room.nextCycleDealReadyAt = null;
   room.cashAward = null;
 
   const n = room.players.length;
@@ -112,15 +107,15 @@ function dealCardsDirectly(room, message = "Dealer deals automatically.") {
   const perfectCutTriggered = Math.random() < 0.15;
   const specialCanStart = perfectCutTriggered && room.roundType === "three" && room.specialQueue.length === 0;
 
-  const oneCardNotice = room.roundType === "one" ? ` Single-card rule: ${room.oneCardMode === "lowest" ? "Lowest Card Wins" : "Highest Card Wins"}.` : "";
+  const oneCardNotice = room.roundType === "one" ? ` ${room.oneCardMode === "lowest" ? "Lowest" : "Highest"} card wins.` : "";
   if (specialCanStart) {
     room.specialQueue = ["four", "three", "two", "one"];
     room.wellCutAnnouncement = { id: Date.now(), text: "Well Cut" };
-    room.lastActionMessage = `${message} Well Cut. The next four cycles will be special scenario games.${oneCardNotice}`;
+    room.lastActionMessage = `Well Cut!${oneCardNotice}`;
   } else if (perfectCutTriggered && room.specialQueue.length > 0) {
     room.lastActionMessage = `${message}${oneCardNotice}`;
   } else {
-    room.lastActionMessage = `${message} ${dealer?.name || "Dealer"} deals automatically.${oneCardNotice} ${room.players[room.turnIndex]?.name || "First player"} starts betting.`;
+    room.lastActionMessage = `${message}${oneCardNotice}`;
   }
 }
 
@@ -160,15 +155,13 @@ function completeRound(room, winner, message) {
 
   if (room.completedRounds >= room.cycleTarget && !specialMustContinue) {
     room.status = "cycleBreak";
-    room.nextCycleDealReadyAt = null;
-    room.lastActionMessage = `${message} ${handMessage}${dankaBonusMessage} Round break: Place Cut is now available.`;
+    room.lastActionMessage = `${handMessage}${dankaBonusMessage} Round break.`;
   } else {
     room.status = "roundOver";
-    room.nextCycleDealReadyAt = Date.now() + NEXT_CYCLE_DISCUSSION_MS;
     room.placeCutCards = [];
     room.placeCutPicks = [];
     room.placeCutOrder = [];
-    room.lastActionMessage = `${message} ${handMessage}${dankaBonusMessage} Cycle ${room.completedRounds}/${room.cycleTarget} completed. ${winner.name} will deal the next cycle when ready.`;
+    room.lastActionMessage = `${handMessage}${dankaBonusMessage}`;
   }
 }
 
@@ -181,7 +174,6 @@ function startNextRoundFromRoundOver(room, messagePrefix = "") {
   room.revealed = false;
   room.wellCutAnnouncement = null;
   room.winnerAnnouncement = null;
-  room.nextCycleDealReadyAt = null;
   room.cashAward = null;
   room.placeCutCards = [];
   room.placeCutPicks = [];
@@ -189,9 +181,9 @@ function startNextRoundFromRoundOver(room, messagePrefix = "") {
   prepareNextRoundType(room);
   const prefix = messagePrefix ? `${messagePrefix} ` : "";
   if (room.roundType === "one") {
-    prepareOneCardModeChoice(room, `${prefix}${dealer?.name || "Winner"} is the dealer for the next single-card cycle.`);
+    prepareOneCardModeChoice(room, `${prefix}${dealer?.name || "Winner"} deals.`);
   } else {
-    dealCardsDirectly(room, `${prefix}${dealer?.name || "Winner"} is the dealer for the next cycle.`);
+    dealCardsDirectly(room, `${prefix}${dealer?.name || "Winner"} deals.`);
   }
 }
 
@@ -208,7 +200,6 @@ function prepareFreshCycle(room, message = "Fresh round started.") {
   room.revealed = false;
   room.wellCutAnnouncement = null;
   room.winnerAnnouncement = null;
-  room.nextCycleDealReadyAt = null;
   room.cashAward = null;
   room.placeCutCards = [];
   room.players = room.players.map((p) => ({ ...p, startCoins: p.coins, cards: [], sawCards: false, folded: false, status: "Waiting to Pick", seat: "Unassigned", cutLockTurns: 0 }));
@@ -217,6 +208,6 @@ function prepareFreshCycle(room, message = "Fresh round started.") {
   room.placeCutOrder = [];
   room.seatCount = room.players.length;
   room.chosenSeatIndex = null;
-  room.lastActionMessage = `${message} Each player must pick one Place Cut card.`;
+  room.lastActionMessage = message;
 }
 module.exports = { completeRound, startNextRoundFromRoundOver, prepareFreshCycle, dealCardsDirectly };
