@@ -230,7 +230,7 @@ export function useDankaRoom() {
     });
   }
 
-  // 7.2: exit after a completed cycle. The server returns the
+  // 7.2.1: exit only once all cycles are complete. Server returns the
   // settlement snapshot; it pops up over the home screen.
   function exitGame() {
     emitAction('exitGame', {}, (response) => {
