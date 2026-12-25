@@ -30,8 +30,15 @@ function findPreviousActiveIndex(room, fromIndex) {
   }
   return fromIndex;
 }
+let actionSeq = 0;
+// 7.2: tag the latest action so clients can play a distinct sound
+// per action type (and skip the echo of their own tap).
+function markAction(room, type, player) {
+  actionSeq += 1;
+  room.lastAction = { id: `${Date.now()}-${actionSeq}`, type, playerId: player?.id || null };
+}
 function findDealerLeftIndex(room) {
   if (!room?.players?.length) return -1;
   return (room.dealerIndex - 1 + room.players.length) % room.players.length;
 }
-module.exports = { getRoomByCode, getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer, calculateCycleTarget, findPreviousActiveIndex, findDealerLeftIndex };
+module.exports = { getRoomByCode, getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer, calculateCycleTarget, findPreviousActiveIndex, findDealerLeftIndex, markAction };
