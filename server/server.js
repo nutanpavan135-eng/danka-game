@@ -3,12 +3,16 @@ const http = require("http");
 const cors = require("cors");
 const { Server } = require("socket.io");
 const { PORT, CLIENT_ORIGIN } = require("./src/config/serverConfig");
-const { rooms, loadRooms, saveRooms, cleanupExpiredRooms, touchRoom, getStoreMode, getStoreDetails } = require("./src/rooms/roomStore");
-const { broadcastPrivateRoomState } = require("./src/rooms/roomState");
+const { rooms, loadRooms } = require("./src/rooms/roomStore");
+const { broadcastPrivateRoomState, setBroadcastHook } = require("./src/rooms/roomState");
+const { registerBotEvents, scheduleBots, maybeBotChat } = require("./src/gameLogic/bots");
 const { registerRoomEvents } = require("./src/socket/roomEvents");
 const { registerSetupEvents } = require("./src/socket/setupEvents");
 const { registerBettingEvents } = require("./src/socket/bettingEvents");
 const { registerAdvancedEvents } = require("./src/socket/advancedEvents");
+
+loadRooms();
+setBroadcastHook((room) => { scheduleBots(room); maybeBotChat(room); });
 
 const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN === "*" ? true : CLIENT_ORIGIN }));
@@ -17,14 +21,8 @@ app.use(express.json());
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: CLIENT_ORIGIN === "*" ? true : CLIENT_ORIGIN, methods: ["GET", "POST"] } });
 
-app.get("/", (req, res) => res.send("Danka backend server is running — Prototype 5.32 room cleanup and player home ready"));
-app.get("/health", (req, res) => res.json({
-  status: "ok",
-  prototype: "5.32-room-cleanup-player-home",
-  activeRooms: rooms.size,
-  roomStore: getStoreMode(),
-  roomStoreDetails: getStoreDetails(),
-}));
+app.get("/", (req, res) => res.send("Danka backend server is running — Prototype 5.13 friend-test fixes"));
+app.get("/health", (req, res) => res.json({ status: "ok", prototype: "5.13-friend-test-fixes", activeRooms: rooms.size }));
 
 function findPlayerRoom(socketId) {
   for (const room of rooms.values()) {
@@ -42,6 +40,7 @@ io.on("connection", (socket) => {
   registerSetupEvents(io, socket);
   registerBettingEvents(io, socket);
   registerAdvancedEvents(io, socket);
+  registerBotEvents(io, socket);
 
   socket.on("disconnect", () => {
     console.log(`Disconnected: ${socket.id}`);
@@ -51,23 +50,9 @@ io.on("connection", (socket) => {
     if (!player) return;
     player.connected = false;
     player.status = "Disconnected";
-    touchRoom(room, "disconnect");
-    saveRooms();
+    room.lastActionMessage = `${player.name} disconnected.`;
     broadcastPrivateRoomState(io, room);
   });
 });
 
-async function startServer() {
-  await loadRooms();
-  cleanupExpiredRooms();
-  setInterval(() => {
-    const expired = cleanupExpiredRooms();
-    if (expired.length) console.log(`Danka room cleanup removed ${expired.length} expired room(s).`);
-  }, 15 * 60 * 1000).unref?.();
-  server.listen(PORT, () => console.log(`Danka backend running on http://localhost:${PORT} with ${getStoreMode()}`));
-}
-
-startServer().catch((err) => {
-  console.error("Failed to start Danka backend:", err);
-  process.exit(1);
-});
+server.listen(PORT, () => console.log(`Danka backend running on http://localhost:${PORT}`));
