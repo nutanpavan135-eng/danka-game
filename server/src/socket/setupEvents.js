@@ -42,7 +42,7 @@ function registerSetupEvents(io, socket) {
     const [card] = room.placeCutDeck.splice(selectedIndex, 1);
     room.placeCutPicks.push({ playerId: player.id, playerName: player.name, card });
     player.status = "Picked Place Cut";
-    room.lastActionMessage = `${player.name} picked a Place Cut card. Waiting for others.`;
+    room.lastActionMessage = `${player.name} picked.`;
 
     if (room.placeCutPicks.length === room.players.length) {
       const ordered = [...room.placeCutPicks].sort((a, b) => compareCardsForPlaceCut(a.card, b.card));
@@ -50,7 +50,7 @@ function registerSetupEvents(io, socket) {
       room.status = "chooseSeat";
       room.seatCount = room.players.length;
       room.chosenSeatIndex = null;
-      room.lastActionMessage = `All Place Cut cards are revealed. ${ordered[0].playerName} picked the highest card and must choose a seat.`;
+      room.lastActionMessage = `${ordered[0].playerName} holds the highest card.`;
     }
 
     callback?.({ success: true, card });
@@ -72,7 +72,7 @@ function registerSetupEvents(io, socket) {
     room.status = "chooseSeat";
     room.seatCount = room.players.length;
     room.chosenSeatIndex = null;
-    room.lastActionMessage = `Auto Place Cut complete. ${room.placeCutOrder[0].playerName} must choose a seat.`;
+    room.lastActionMessage = `${room.placeCutOrder[0].playerName} holds the highest card.`;
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
@@ -112,7 +112,7 @@ function registerSetupEvents(io, socket) {
     room.chosenSeatIndex = chosen;
 
     const dealer = room.players[room.dealerIndex];
-    dealCardsDirectly(room, `${dealer.name} chose Seat ${chosen + 1} and becomes dealer.`);
+    dealCardsDirectly(room, `${dealer.name} deals.`);
 
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);

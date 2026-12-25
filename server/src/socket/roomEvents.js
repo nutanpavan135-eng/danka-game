@@ -5,6 +5,11 @@ const { calculateCycleTarget, attachSocketToPlayer } = require("../rooms/roomHel
 const { createDeck, shuffleDeck } = require("../gameLogic/cards");
 const { LIMITS } = require("../../../shared/ruleConstants");
 
+const QUICK_CHAT_PHRASES = [
+  "Nice!", "Well played", "Come on!", "Show me",
+  "Too much!", "I'm out", "One more cycle", "Good game",
+];
+
 function registerRoomEvents(io, socket) {
   socket.on("createRoom", ({ playerName, startingCoins, cyclesPerRound }, callback) => {
     const safeCoins = Number(startingCoins) > 0 ? Number(startingCoins) : 100;
@@ -65,7 +70,7 @@ function registerRoomEvents(io, socket) {
     room.seatCount = room.players.length;
     room.chosenSeatIndex = null;
     room.players = room.players.map((p) => ({ ...p, status: "Waiting to Pick" }));
-    room.lastActionMessage = "Game started. Each player must click Pick Card for Place Cut.";
+    room.lastActionMessage = "Place Cut — pick a card.";
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
@@ -83,6 +88,28 @@ function registerRoomEvents(io, socket) {
     room.lastActionMessage = `${leaving.name} left the room.`;
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
+  });
+
+  // 7.2 quick chat: tap-to-send phrases, relayed to the whole room.
+  // Whitelist + light rate limit; no game state is touched.
+  socket.on("quickChat", ({ roomCode, playerId, phrase, chatId }, callback) => {
+    const room = rooms.get(String(roomCode || "").trim());
+    if (!room) return callback?.({ success: false, error: "Room not found." });
+    const player = attachSocketToPlayer(room, socket, playerId);
+    if (!player) return callback?.({ success: false, error: "Player not found." });
+    if (!QUICK_CHAT_PHRASES.includes(phrase)) return callback?.({ success: false, error: "Unknown phrase." });
+    const now = Date.now();
+    if (player.lastQuickChatAt && now - player.lastQuickChatAt < 700) {
+      return callback?.({ success: false, error: "Too fast." });
+    }
+    player.lastQuickChatAt = now;
+    io.to(room.roomCode).emit("quickChat", {
+      id: String(chatId || `${now}-${player.id}`),
+      playerId: player.id,
+      name: player.name,
+      phrase,
+    });
+    callback?.({ success: true });
   });
 }
 module.exports = { registerRoomEvents };

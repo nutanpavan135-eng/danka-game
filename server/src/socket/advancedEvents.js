@@ -3,7 +3,7 @@ const { broadcastPrivateRoomState } = require("../rooms/roomState");
 const { evaluateHand, compareScores } = require("../gameLogic/handEvaluator");
 const { completeRound, startNextRoundFromRoundOver, prepareFreshCycle, dealCardsDirectly } = require("../gameLogic/roundFlow");
 const { calculateSettlement } = require("../gameLogic/settlement");
-const { getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer, findPreviousActiveIndex, findDealerLeftIndex } = require("../rooms/roomHelpers");
+const { getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer, findPreviousActiveIndex, findDealerLeftIndex, markAction } = require("../rooms/roomHelpers");
 
 function compareSideHands(requesterCards, opponentCards, roundType, oneCardMode) {
   const requesterHand = evaluateHand(requesterCards, roundType, oneCardMode);
@@ -31,7 +31,7 @@ function registerAdvancedEvents(io, socket) {
     room.sideReveal = {
       viewerIds: [requester.id, opponent.id],
       participantIds: [requester.id, opponent.id],
-      message: `${requester.name} asked Side with ${opponent.name}. Only these two players can view each other's cards for this Side comparison.`,
+      message: `Side: ${requester.name} vs ${opponent.name}`,
     };
     const comparison = compareSideHands(requester.cards, opponent.cards, room.roundType, room.oneCardMode);
     // Side compares full hand strength first: Danka > Flash > Tick > Color > Pair > High Card.
@@ -43,10 +43,12 @@ function registerAdvancedEvents(io, socket) {
     winner.status = "Won Side";
     const remaining = getActivePlayers(room);
     if (remaining.length === 1) {
-      completeRound(room, remaining[0], `${requester.name} asked Side with ${opponent.name}. ${loser.name} lost. ${remaining[0].name} wins the pot.`);
+      markAction(room, "side", requester);
+      completeRound(room, remaining[0], "");
     } else {
       room.turnIndex = nextActiveIndex(room, room.turnIndex);
-      room.lastActionMessage = `${requester.name} asked Side with ${opponent.name}. ${winner.name} won Side. ${loser.name} dropped.`;
+      markAction(room, "side", requester);
+      room.lastActionMessage = `${winner.name} won Side · ${loser.name} dropped.`;
     }
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
@@ -96,7 +98,7 @@ function registerAdvancedEvents(io, socket) {
     if (room.status !== "cycleBreak") return callback?.({ success: false, error: "Place Cut only at cycle break." });
     const requester = room.players.find((p) => p.socketId === socket.id);
     if (!requester) return callback?.({ success: false, error: "Player not found." });
-    prepareFreshCycle(room, `${requester.name} requested Place Cut. Fresh cycle started.`);
+    prepareFreshCycle(room, "Place Cut — pick a card.");
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
@@ -107,32 +109,46 @@ function registerAdvancedEvents(io, socket) {
     attachSocketToPlayer(room, socket, playerId);
     if (room.status !== "cycleBreak") return callback?.({ success: false, error: "Continue only at cycle break." });
     if (playerId !== room.adminPlayerId) return callback?.({ success: false, error: "Only admin can continue." });
-    prepareFreshCycle(room, "Admin continued with same players. Fresh cycle started.");
+    prepareFreshCycle(room, "Place Cut — pick a card.");
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
 
-  socket.on("leaveGameAtCycleBreak", ({ roomCode, playerId }, callback) => {
+  // 7.2: exit after a completed cycle (roundOver) or at the round
+  // break (cycleBreak) — never mid-cycle. Settlement is snapshotted
+  // including the leaver; remaining players' startCoins reset to
+  // current so their later settlement balances among themselves.
+  // The table stays in the same state: the dealer can still deal,
+  // and if the dealer/winner left, dealing passes to the next player.
+  function exitGame({ roomCode, playerId }, callback) {
     const room = rooms.get(String(roomCode || "").trim());
     if (!room) return callback?.({ success: false, error: "Room not found. The server may have restarted and this room expired. Please create a new room." });
     attachSocketToPlayer(room, socket, playerId);
-    if (room.status !== "cycleBreak") return callback?.({ success: false, error: "Players can leave only at cycle break." });
+    if (!["roundOver", "cycleBreak"].includes(room.status)) {
+      return callback?.({ success: false, error: "You can exit after the cycle finishes." });
+    }
     const idx = room.players.findIndex((p) => p.socketId === socket.id);
     if (idx === -1) return callback?.({ success: false, error: "Player not found." });
-    const settlement = calculateSettlement(room.players);
+    const settlement = { ...calculateSettlement(room.players), id: Date.now(), reason: "exit" };
     const [leaving] = room.players.splice(idx, 1);
-    if (room.players.length < 2) {
+    socket.leave(room.roomCode);
+    room.settlement = settlement;
+    if (room.players.length < 2 || room.players.every((p) => p.isBot)) {
       room.status = "sessionEnded";
-      room.settlement = settlement;
-      room.lastActionMessage = `${leaving.name} left. Not enough players remain, so session ended.`;
+      room.lastActionMessage = `${leaving.name} left. Session ended.`;
     } else {
       if (leaving.id === room.adminPlayerId) { room.adminPlayerId = room.players[0].id; room.players[0].role = "admin"; }
-      room.settlement = settlement;
-      prepareFreshCycle(room, `${leaving.name} left at cycle break. Settlement generated. Remaining players start fresh cycle.`);
+      if (idx < room.dealerIndex) room.dealerIndex -= 1;
+      else if (idx === room.dealerIndex) room.dealerIndex = idx % room.players.length;
+      room.turnIndex = (room.dealerIndex + 1) % room.players.length;
+      room.players = room.players.map((p) => ({ ...p, startCoins: p.coins }));
+      room.lastActionMessage = `${leaving.name} left the table.`;
     }
     callback?.({ success: true, settlement });
     broadcastPrivateRoomState(io, room);
-  });
+  }
+  socket.on("exitGame", exitGame);
+  socket.on("leaveGameAtCycleBreak", exitGame);
 
   socket.on("endSession", ({ roomCode, playerId }, callback) => {
     const room = rooms.get(String(roomCode || "").trim());
@@ -144,8 +160,8 @@ function registerAdvancedEvents(io, socket) {
       return callback?.({ success: false, error: "End Session is available only after the current cycle is finished." });
     }
     room.status = "sessionEnded";
-    room.settlement = calculateSettlement(room.players);
-    room.lastActionMessage = "Session ended. Final settlement generated.";
+    room.settlement = { ...calculateSettlement(room.players), id: Date.now(), reason: "sessionEnded" };
+    room.lastActionMessage = "Session ended.";
     callback?.({ success: true, settlement: room.settlement });
     broadcastPrivateRoomState(io, room);
   });

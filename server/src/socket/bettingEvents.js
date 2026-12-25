@@ -2,7 +2,7 @@ const { rooms } = require("../rooms/roomStore");
 const { broadcastPrivateRoomState } = require("../rooms/roomState");
 const { evaluateHand, compareScores } = require("../gameLogic/handEvaluator");
 const { completeRound } = require("../gameLogic/roundFlow");
-const { getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer } = require("../rooms/roomHelpers");
+const { getCurrentPlayer, getActivePlayers, nextActiveIndex, isCurrentPlayersSocket, attachSocketToPlayer, markAction } = require("../rooms/roomHelpers");
 
 function previousActiveIndex(room, fromIndex) {
   for (let step = 1; step <= room.players.length; step++) {
@@ -44,13 +44,13 @@ function registerBettingEvents(io, socket) {
     if (!isCurrentPlayersSocket(room, socket.id)) return callback?.({ success: false, error: "It is not your turn." });
     clearSideReveal(room);
     const player = getCurrentPlayer(room);
-    // A player who has the Cut chance may still choose to See Cards instead.
-    // If they open instead of cutting, the Cut opportunity naturally moves to the next blind player after this player's bet/drop/show action.
+    if (cutIsRequiredForCurrentPlayer(room)) return callback?.({ success: false, error: "Cut is required now. You cannot See Cards on this turn." });
     if (player.sawCards) return callback?.({ success: false, error: "Already seen cards." });
     player.sawCards = true;
     player.cutLockTurns = 0;
     player.status = "Open";
-    room.lastActionMessage = `${player.name} opened their cards.`;
+    markAction(room, "seeCards", player);
+    room.lastActionMessage = `${player.name} saw cards.`;
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
@@ -69,26 +69,20 @@ function registerBettingEvents(io, socket) {
     room.pot += 1;
     let cutMessage = "";
     if (player.cutLockTurns > 0) {
-      const activeCount = getActivePlayers(room).length;
-      if (activeCount <= 2) {
-        // When only two players remain, the cutter may stay blind without the three-turn auto-open limit.
-        player.status = "Cut Blind";
-        cutMessage = " Cut blind continues because only two active players remain.";
+      player.cutLockTurns -= 1;
+      if (player.cutLockTurns === 0) {
+        player.sawCards = true;
+        player.status = "Open";
+        cutMessage = " Cards now open.";
       } else {
-        player.cutLockTurns -= 1;
-        if (player.cutLockTurns === 0) {
-          player.sawCards = true;
-          player.status = "Open";
-          cutMessage = " Cut protection ended, so cards are now open.";
-        } else {
-          player.status = `Cut Blind (${player.cutLockTurns} turns left)`;
-          cutMessage = ` Cut lock remaining: ${player.cutLockTurns}.`;
-        }
+        player.status = `Cut Blind (${player.cutLockTurns} turns left)`;
+        cutMessage = ` Cut · ${player.cutLockTurns} left.`;
       }
     } else {
       player.status = "Blind";
     }
-    room.lastActionMessage = `${player.name} placed Blind Bet: 1 coin.${cutMessage}`;
+    markAction(room, "blindBet", player);
+    room.lastActionMessage = `${player.name} · Blind Bet${cutMessage}`;
     room.turnIndex = nextActiveIndex(room, room.turnIndex);
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
@@ -117,7 +111,8 @@ function registerBettingEvents(io, socket) {
       return p;
     });
 
-    room.lastActionMessage = `${player.name} used Cut and stays Blind. All other active players are Open. ${player.name} may continue Blind for up to 3 of their own turns while more than two players remain. If only two players remain, ${player.name} can stay Blind until choosing See Cards.`;
+    markAction(room, "cut", player);
+    room.lastActionMessage = `${player.name} used Cut — stays blind.`;
     room.turnIndex = nextActiveIndex(room, room.turnIndex);
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
@@ -135,7 +130,8 @@ function registerBettingEvents(io, socket) {
     player.coins -= 2;
     room.pot += 2;
     player.status = "Open";
-    room.lastActionMessage = `${player.name} placed Open Bet: 2 coins.`;
+    markAction(room, "openBet", player);
+    room.lastActionMessage = `${player.name} · Open Bet`;
     room.turnIndex = nextActiveIndex(room, room.turnIndex);
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
@@ -153,8 +149,10 @@ function registerBettingEvents(io, socket) {
     player.status = "Dropped";
     const remaining = getActivePlayers(room);
     if (remaining.length === 1) {
-      completeRound(room, remaining[0], `${remaining[0].name} wins because all other players dropped.`);
+      markAction(room, "drop", player);
+      completeRound(room, remaining[0], "");
     } else {
+      markAction(room, "drop", player);
       room.lastActionMessage = `${player.name} dropped.`;
       room.turnIndex = nextActiveIndex(room, room.turnIndex);
     }
@@ -182,7 +180,8 @@ function registerBettingEvents(io, socket) {
     const comparison = compareScores(handA, handB);
     let winner = comparison > 0 ? finalists[0] : comparison < 0 ? finalists[1] : finalists.find((p) => p.id !== asker.id);
     const loser = finalists.find((p) => p.id !== winner.id);
-    completeRound(room, winner, `${asker.name} asked for Show. ${loser?.name || "Opponent"} showed cards.`);
+    markAction(room, "show", asker);
+    completeRound(room, winner, "");
     callback?.({ success: true });
     broadcastPrivateRoomState(io, room);
   });
